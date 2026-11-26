@@ -27,7 +27,7 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 
 	private TankLinkedStorageHostWrapper(ILinkedStorageContents contents, CompoundTag carrier) {
 		super(contents::markChanged, contents::markRenderDirty, () -> TankTier.valueOf(carrier.getString(TIER_TAG)), () -> carrier.getInt(HEIGHT_TAG),
-				() -> RegistryHelper.getRegistryAccess().orElseThrow(), () -> carrier.getBoolean(LOCKED_TAG));
+				() -> RegistryHelper.getRegistryAccess().orElseThrow(), () -> false);
 		this.contents = contents;
 		this.carrier = carrier;
 		loadCanonicalData(contents.contents());

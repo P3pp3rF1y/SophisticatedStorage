@@ -6,7 +6,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
-import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
+import net.p3pp3rf1y.sophisticatedstorage.common.gui.ITankMenu;
 
 public record TankMenuUpdatePayload(int containerId, int amount, int capacity) implements CustomPacketPayload {
 	public static final Type<TankMenuUpdatePayload> TYPE = new Type<>(SophisticatedStorage.getRL("tank_menu_update"));
@@ -20,7 +20,7 @@ public record TankMenuUpdatePayload(int containerId, int amount, int capacity) i
 	}
 
 	public static void handlePayload(TankMenuUpdatePayload payload, IPayloadContext context) {
-		if (context.player().containerMenu instanceof TankContainerMenu menu && menu.containerId == payload.containerId) {
+		if (context.player().containerMenu instanceof ITankMenu menu && context.player().containerMenu.containerId == payload.containerId) {
 			menu.setFluidData(payload.amount, payload.capacity);
 		}
 	}

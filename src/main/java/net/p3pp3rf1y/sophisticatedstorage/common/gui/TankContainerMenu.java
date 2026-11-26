@@ -20,7 +20,7 @@ import net.p3pp3rf1y.sophisticatedstorage.network.TankMenuUpdatePayload;
 
 import java.util.List;
 
-public class TankContainerMenu extends StorageContainerMenu {
+public class TankContainerMenu extends StorageContainerMenu implements ITankMenu {
 	private static final String CONTAINER_INTERACTION_ACTION = "tankContainer";
 	private int amount;
 	private int capacity;

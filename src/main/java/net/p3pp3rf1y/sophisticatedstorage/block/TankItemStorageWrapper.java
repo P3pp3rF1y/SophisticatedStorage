@@ -21,12 +21,18 @@ import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
 
 import javax.annotation.Nullable;
 
-import java.util.List;
+import java.util.function.Supplier;
 
 public class TankItemStorageWrapper extends TankStorageWrapper {
 	private final ItemStack stack;
+	private Runnable onChanged;
 
 	public TankItemStorageWrapper(ItemStack stack) {
+		this(stack, () -> {
+		});
+	}
+
+	public TankItemStorageWrapper(ItemStack stack, Runnable onChanged) {
 		super(() -> {
 		}, () -> {
 		}, () -> ((TankBlock) ((TankBlockItem) stack.getItem()).getBlock()).getTier(), () -> stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1),
@@ -50,6 +56,7 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 							.map(descriptor -> descriptor.getCompound(LinkedStorageHostDescriptor.VIRTUAL_CARRIER_TAG))
 							.ifPresent(carrier -> setLinkedStorage(TankLinkedStorageHostWrapper.create(contents, carrier))));
 		}
+		this.onChanged = onChanged;
 	}
 
 	@Nullable
@@ -57,47 +64,60 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 		if (RegistryHelper.getRegistryAccess().isEmpty()) {
 			return null;
 		}
-		return new ItemFluidHandler(stack, new ControllerFluidHandler(() -> {
+		return new ItemFluidHandler(stack, () -> {
 			if (stack.getCount() != 1) {
-				return List.of();
+				return null;
 			}
 			TankItemStorageWrapper wrapper = new TankItemStorageWrapper(stack);
-			return stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) && !wrapper.isLinkedStorage() ? List.of() : List.of(wrapper.getTankFluidHandler());
-		}));
+			return stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) && !wrapper.isLinkedStorage()
+					? null
+					: new ContentsFilteredFluidHandler(wrapper.getTankFluidHandler(), () -> stack.getOrDefault(ModDataComponents.LOCKED, false));
+		});
 	}
 
-	private record ItemFluidHandler(ItemStack stack, IFluidHandler delegate) implements IFluidHandlerItem {
+	public void refreshContents(ItemStack snapshot) {
+		loadCanonicalData(TankItemContents.read(snapshot, RegistryHelper.getRegistryAccess().orElseThrow()));
+	}
+
+	private record ItemFluidHandler(ItemStack stack, Supplier<IFluidHandler> delegateSupplier) implements IFluidHandlerItem {
 		@Override
 		public ItemStack getContainer() {
 			return stack;
 		}
 		@Override
 		public int getTanks() {
-			return delegate.getTanks();
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.getTanks();
 		}
 		@Override
 		public FluidStack getFluidInTank(int tank) {
-			return delegate.getFluidInTank(tank);
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate == null ? FluidStack.EMPTY : delegate.getFluidInTank(tank);
 		}
 		@Override
 		public int getTankCapacity(int tank) {
-			return delegate.getTankCapacity(tank);
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.getTankCapacity(tank);
 		}
 		@Override
 		public boolean isFluidValid(int tank, FluidStack fluid) {
-			return delegate.isFluidValid(tank, fluid);
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate != null && delegate.isFluidValid(tank, fluid);
 		}
 		@Override
 		public int fill(FluidStack fluid, FluidAction action) {
-			return delegate.fill(fluid, action);
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.fill(fluid, action);
 		}
 		@Override
 		public FluidStack drain(FluidStack fluid, FluidAction action) {
-			return delegate.drain(fluid, action);
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate == null ? FluidStack.EMPTY : delegate.drain(fluid, action);
 		}
 		@Override
 		public FluidStack drain(int amount, FluidAction action) {
-			return delegate.drain(amount, action);
+			IFluidHandler delegate = delegateSupplier.get();
+			return delegate == null ? FluidStack.EMPTY : delegate.drain(amount, action);
 		}
 	}
 
@@ -110,6 +130,7 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 		if (contentsUuid != null) {
 			stack.set(ModCoreDataComponents.STORAGE_UUID, contentsUuid);
 		}
+		onChanged.run();
 	}
 
 	@Override

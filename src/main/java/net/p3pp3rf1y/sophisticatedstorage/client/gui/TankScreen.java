@@ -10,17 +10,18 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Dimension;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.GuiHelper;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.TextureBlitData;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.UV;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.tank.TankInventoryControl;
 import net.p3pp3rf1y.sophisticatedcore.util.FluidTooltipHelper;
-import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
+import net.p3pp3rf1y.sophisticatedstorage.common.gui.ITankMenu;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class TankScreen extends StorageScreenBase<TankContainerMenu> {
+public class TankScreen<T extends StorageContainerMenuBase<?> & ITankMenu> extends StorageScreenBase<T> {
 	private static final int GAUGE_HEIGHT = 90;
 	private static final TextureBlitData ARROW = new TextureBlitData(GuiHelper.GUI_CONTROLS, new UV(97, 216), new Dimension(15, 8));
-	public TankScreen(TankContainerMenu menu, Inventory inventory, Component title) {
+	public TankScreen(T menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
 	}
 

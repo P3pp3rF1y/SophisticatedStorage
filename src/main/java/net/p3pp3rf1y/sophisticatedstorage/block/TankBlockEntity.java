@@ -11,6 +11,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -46,6 +47,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	@Nullable
 	private BlockPos primaryPos;
 	private int height = 1;
+	private int movingRenderCapacity = -1;
 	private boolean packed;
 	private boolean suppressRemoval;
 	private boolean creativePlayerRemoval;
@@ -703,6 +705,36 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 			restoreLinkedStorageEndpoint(serverLevel, stack);
 			updateLinkedCarrier();
 		}
+	}
+
+	public void restoreMovingStack(ItemStack stack) {
+		packed = stack.getOrDefault(ModDataComponents.PACKED, false);
+		configureGroup(stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1));
+		restoreStack(stack);
+		updateGroupModelStates();
+	}
+
+	public int getRenderCapacity() {
+		return movingRenderCapacity >= 0 ? movingRenderCapacity : getStorageWrapper().getCapacity();
+	}
+
+	public void restoreMovingRenderStack(ItemStack stack, @Nullable BlockPos primary) {
+		clearLinkedStorage();
+		stack = stack.copy();
+		stack.remove(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
+		stack.remove(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT);
+		CustomData renderData = stack.get(ModCoreDataComponents.RENDER_INFO_TAG);
+		movingRenderCapacity = -1;
+		if (renderData != null && renderData.copyTag().contains(MovingTankContents.RENDER_TAG)) {
+			TankItemContents.write(stack, renderData.copyTag().getCompound(MovingTankContents.RENDER_TAG), level.registryAccess());
+			if (renderData.copyTag().contains(MovingTankContents.RENDER_CAPACITY_TAG)) {
+				movingRenderCapacity = renderData.copyTag().getInt(MovingTankContents.RENDER_CAPACITY_TAG);
+			}
+		}
+		primaryPos = primary;
+		height = primary == null ? stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1) : 1;
+		packed = stack.getOrDefault(ModDataComponents.PACKED, false);
+		restoreStack(stack);
 	}
 
 	public static void tick(Level level, BlockPos pos, TankBlockEntity tank) {

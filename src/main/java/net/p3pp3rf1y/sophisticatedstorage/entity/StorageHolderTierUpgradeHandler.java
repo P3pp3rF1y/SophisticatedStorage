@@ -22,10 +22,15 @@ import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockBase;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageLinkedStorageHostWrapper;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageWrapper;
+import net.p3pp3rf1y.sophisticatedstorage.block.TankBlock;
+import net.p3pp3rf1y.sophisticatedstorage.block.TankItemLinkedStorageEndpointAdapter;
+import net.p3pp3rf1y.sophisticatedstorage.block.TankStorageWrapper;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageTranslationHelper;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
+import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedstorage.item.ChestBlockItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageTierUpgradeItem;
+import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -36,6 +41,9 @@ public class StorageHolderTierUpgradeHandler {
 	public static final Map<StorageTierUpgradeItem.TierUpgrade, Map<Item, StorageHolderUpgradeDefinition>> STORAGE_HOLDER_TIER_UPGRADE_DEFINITIONS = new HashMap<>();
 
 	public static InteractionResult upgrade(Player player, StorageHolderBase storageHolder, ItemStack itemInHand, StorageTierUpgradeItem tierUpgradeItem) {
+		if (storageHolder.getSyncedStorageStack().getItem() instanceof TankBlockItem tankItem) {
+			return upgradeTank(player, storageHolder, itemInHand, tierUpgradeItem, tankItem);
+		}
 		Map<Item, StorageHolderUpgradeDefinition> tierDefinitions = STORAGE_HOLDER_TIER_UPGRADE_DEFINITIONS.get(tierUpgradeItem.getTier());
 		if (tierDefinitions == null) {
 			SophisticatedStorage.LOGGER.warn("No tier upgrade definitions found for {}", tierUpgradeItem.getTier());
@@ -82,6 +90,42 @@ public class StorageHolderTierUpgradeHandler {
 			return InteractionResult.SUCCESS;
 		}
 		return InteractionResult.PASS;
+	}
+
+	private static InteractionResult upgradeTank(Player player, StorageHolderBase holder, ItemStack upgradeStack, StorageTierUpgradeItem upgrade,
+			TankBlockItem tankItem) {
+		Optional<TankBlock> target = upgrade.getTier().getTankUpgrade((TankBlock) tankItem.getBlock());
+		if (target.isEmpty() || holder.isOpen() || holder.isPacked()) {
+			return InteractionResult.PASS;
+		}
+		if (holder.isLinkedStorage() && !player.level().isClientSide() && !holder.isPrimaryLinkedStorage()) {
+			return InteractionResult.FAIL;
+		}
+		int count = holder.getSyncedStorageStack().getOrDefault(ModDataComponents.TANK_HEIGHT, 1);
+		if (upgradeStack.getCount() < count) {
+			if (!player.level().isClientSide()) {
+				player.displayClientMessage(Component.translatable(StorageTranslationHelper.INSTANCE.translGui("status.too_low_tier_upgrade_count"), count,
+						upgradeStack.getHoverName()), true);
+			}
+			return InteractionResult.FAIL;
+		}
+		if (!player.level().isClientSide()) {
+			if (!(holder.getStorageWrapper() instanceof TankStorageWrapper tank)
+					|| tank.getTankFluidHandler().getFluidInTank(0).getAmount() > target.get().getTier().capacity(count, tank.getStackMultiplier())) {
+				return InteractionResult.FAIL;
+			}
+			ItemStack upgraded = new ItemStack(target.get());
+			upgraded.applyComponents(holder.getSyncedStorageStack().getComponents());
+			upgraded.set(ModCoreDataComponents.NUMBER_OF_UPGRADE_SLOTS, target.get().getTier().upgradeSlots());
+			if (holder.isLinkedStorage() && player.level() instanceof ServerLevel level) {
+				TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(level, upgraded);
+			}
+			holder.setStorageItem(upgraded);
+			if (!player.isCreative()) {
+				upgradeStack.shrink(count);
+			}
+		}
+		return InteractionResult.SUCCESS;
 	}
 
 	static {

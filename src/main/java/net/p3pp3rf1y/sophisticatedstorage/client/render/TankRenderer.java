@@ -36,8 +36,7 @@ public class TankRenderer extends StorageRenderer<TankBlockEntity> {
 		if (!tank.isPrimary()) {
 			return;
 		}
-		renderFluid(tank.getStorageWrapper().getTankFluidHandler().getFluidInTank(0), tank.getStorageWrapper().getCapacity(), tank.getHeight(), pose, buffers,
-				light);
+		renderFluid(tank.getStorageWrapper().getTankFluidHandler().getFluidInTank(0), tank.getRenderCapacity(), tank.getHeight(), pose, buffers, light);
 		if (tank.isPacked()) {
 			return;
 		}
