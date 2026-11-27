@@ -13,6 +13,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
@@ -231,12 +232,13 @@ class TankLinkedStorageTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	void insertOnALockedHostAcceptsOnlyTheExistingFluid(boolean matching) {
+	void fillThroughALockedEndpointAcceptsOnlyTheExistingFluid(boolean matching) {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
 		clearInvocations(fixture.contents);
 
-		int filled = insert(fixture.host.getTankFluidHandler(), FluidResource.of(matching ? Fluids.WATER : Fluids.LAVA), 1000);
+		int filled = insert(endpoint, FluidResource.of(matching ? Fluids.WATER : Fluids.LAVA), 1000);
 
 		assertEquals(matching ? 1000 : 0, filled);
 		assertEquals(matching ? 51000 : 50000, fixture.host.getTankFluidHandler().getAmountAsLong(0));
@@ -246,26 +248,32 @@ class TankLinkedStorageTest {
 	}
 
 	@Test
-	void extractOnALockedHostRemovesAllMatchingFluid() {
+	void drainThroughALockedEndpointRemovesAllMatchingFluid() {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
-		insert(fixture.host.getTankFluidHandler(), FluidResource.of(Fluids.WATER), 1000);
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
+		insert(endpoint, FluidResource.of(Fluids.WATER), 1000);
 
-		assertEquals(51000, extract(fixture.host.getTankFluidHandler(), 51000));
+		int extracted = extract(endpoint, 51000);
+
+		assertEquals(51000, extracted);
 		assertTrue(fixture.host.getTankFluidHandler().getFluidInTank(0).isEmpty());
 	}
 
 	@Test
-	void insertRejectsAnEmptyLockedHostAfterDraining() {
+	void fillRejectsAnEmptyLockedEndpointAfterDraining() {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
-		extract(fixture.host.getTankFluidHandler(), 50000);
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
+		extract(endpoint, 50000);
 
-		assertEquals(0, insert(fixture.host.getTankFluidHandler(), FluidResource.of(Fluids.WATER), 1));
+		int inserted = insert(endpoint, FluidResource.of(Fluids.WATER), 1);
+
+		assertEquals(0, inserted);
 		assertTrue(fixture.host.getTankFluidHandler().getFluidInTank(0).isEmpty());
 	}
 
-	private static int insert(TankFluidHandler handler, FluidResource resource, int amount) {
+	private static int insert(IStorageFluidHandler handler, FluidResource resource, int amount) {
 		try (Transaction tx = Transaction.openRoot()) {
 			int result = handler.insert(0, resource, amount, tx, true);
 			tx.commit();
@@ -273,7 +281,7 @@ class TankLinkedStorageTest {
 		}
 	}
 
-	private static int extract(TankFluidHandler handler, int amount) {
+	private static int extract(IStorageFluidHandler handler, int amount) {
 		try (Transaction tx = Transaction.openRoot()) {
 			int result = handler.extract(0, FluidResource.of(Fluids.WATER), amount, tx, true);
 			tx.commit();

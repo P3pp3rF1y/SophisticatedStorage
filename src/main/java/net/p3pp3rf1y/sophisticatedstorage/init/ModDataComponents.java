@@ -39,6 +39,8 @@ public class ModDataComponents {
 			SophisticatedStorage.MOD_ID);
 	public static final Supplier<DataComponentType<Integer>> TANK_HEIGHT = DATA_COMPONENT_TYPES.register("tank_height",
 			() -> new DataComponentType.Builder<Integer>().persistent(Codec.intRange(1, 5)).networkSynchronized(ByteBufCodecs.VAR_INT).build());
+	public static final Supplier<DataComponentType<Integer>> TANK_RENDER_CAPACITY = DATA_COMPONENT_TYPES.register("tank_render_capacity",
+			() -> new DataComponentType.Builder<Integer>().persistent(Codec.intRange(0, Integer.MAX_VALUE)).networkSynchronized(ByteBufCodecs.VAR_INT).build());
 	public static final Supplier<DataComponentType<TankBlockItem.Mode>> TANK_ITEM_MODE = DATA_COMPONENT_TYPES.register("tank_item_mode",
 			() -> new DataComponentType.Builder<TankBlockItem.Mode>().persistent(TankBlockItem.Mode.CODEC).networkSynchronized(TankBlockItem.Mode.STREAM_CODEC)
 					.build());

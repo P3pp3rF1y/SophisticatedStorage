@@ -43,6 +43,7 @@ abstract class CompressionInventoryPartTestSupport {
 				Items.COAL, Items.CHARCOAL, Items.DIAMOND, Items.EMERALD, Items.REDSTONE, Items.LAPIS_LAZULI, Items.AMETHYST_SHARD, Items.FLINT,
 				Items.CLAY_BALL}) {
 			item.builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build());
+			item.resetDefaultResource();
 		}
 		recipeHelperMock = mockStatic(RecipeHelper.class);
 		recipeHelperMock.when(() -> RecipeHelper.getCompactingResult(stackOf(Items.IRON_NUGGET), eq(RecipeHelper.CompactingShape.THREE_BY_THREE_UNCRAFTABLE)))
