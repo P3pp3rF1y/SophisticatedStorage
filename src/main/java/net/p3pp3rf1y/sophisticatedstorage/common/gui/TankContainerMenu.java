@@ -22,7 +22,7 @@ import net.p3pp3rf1y.sophisticatedstorage.network.TankMenuUpdatePayload;
 import java.util.ArrayList;
 import java.util.List;
 
-public class TankContainerMenu extends StorageContainerMenu {
+public class TankContainerMenu extends StorageContainerMenu implements ITankMenu {
 	private static final String CONTAINER_INTERACTION_ACTION = "tankContainer";
 	private static final String CONTAINER_ID_TAG = "sourceContainerId";
 	private int amount;

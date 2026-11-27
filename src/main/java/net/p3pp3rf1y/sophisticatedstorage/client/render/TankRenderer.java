@@ -55,7 +55,7 @@ public class TankRenderer extends StorageRenderer<TankBlockEntity, TankRenderer.
 		state.height = tank.getHeight();
 		state.facing = tank.getBlockState().getValue(TankBlock.FACING);
 		state.fluid = tank.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).copy();
-		state.capacity = tank.getStorageWrapper().getCapacity();
+		state.capacity = tank.getRenderCapacity();
 		state.tierQuads = List.of();
 		if (state.packed) {
 			return;

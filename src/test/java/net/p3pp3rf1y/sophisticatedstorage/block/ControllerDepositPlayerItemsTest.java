@@ -34,6 +34,7 @@ class ControllerDepositPlayerItemsTest {
 		DataComponentMap components = DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build();
 		for (Item item : Set.of(Items.DIAMOND, Items.GOLD_INGOT)) {
 			item.builtInRegistryHolder().bindComponents(components);
+			item.resetDefaultResource();
 		}
 	}
 

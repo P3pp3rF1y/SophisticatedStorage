@@ -18,6 +18,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.SettingsScreen;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.IRecipeViewerDisplayCatalog;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.IRecipeViewerDisplayContext;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.RecipeViewerDisplayCatalog;
@@ -94,9 +95,10 @@ public class StorageJeiPlugin implements IModPlugin {
 		registration.addGuiContainerHandler(TankScreen.class, new IGuiContainerHandler<>() {
 			@Override
 			public List<Rect2i> getGuiExtraAreas(TankScreen gui) {
+				StorageScreenBase<?> screen = gui;
 				List<Rect2i> ret = new ArrayList<>();
-				gui.getUpgradeSlotsRectangle().ifPresent(ret::add);
-				ret.addAll(gui.getUpgradeSettingsControl().getTabRectangles());
+				screen.getUpgradeSlotsRectangle().ifPresent(ret::add);
+				ret.addAll(screen.getUpgradeSettingsControl().getTabRectangles());
 				return ret;
 			}
 		});

@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedstorage.init;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.*;
+import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
 
 public class ModBlocksClient {
 	private ModBlocksClient() {
@@ -13,7 +14,7 @@ public class ModBlocksClient {
 	}
 
 	private static void onMenuScreenRegister(RegisterMenuScreensEvent event) {
-		event.register(ModBlocks.TANK_CONTAINER_TYPE.get(), TankScreen::new);
+		event.<TankContainerMenu, TankScreen<TankContainerMenu>>register(ModBlocks.TANK_CONTAINER_TYPE.get(), TankScreen::new);
 		event.register(ModBlocks.STORAGE_CONTAINER_TYPE.get(), StorageScreen::constructScreen);
 		event.register(ModBlocks.SETTINGS_CONTAINER_TYPE.get(), StorageSettingsScreen::constructScreen);
 		event.register(ModBlocks.LIMITED_BARREL_CONTAINER_TYPE.get(), LimitedBarrelScreen::new);
