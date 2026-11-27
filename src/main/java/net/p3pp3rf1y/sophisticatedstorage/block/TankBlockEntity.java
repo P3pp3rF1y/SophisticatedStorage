@@ -41,6 +41,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	@Nullable
 	private BlockPos primaryPos;
 	private int height = 1;
+	private int movingRenderCapacity = -1;
 	private boolean packed;
 	private boolean suppressRemoval;
 	private boolean creativePlayerRemoval;
@@ -651,6 +652,35 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 			restoreLinkedStorageEndpoint(serverLevel, stack);
 			updateLinkedCarrier();
 		}
+	}
+
+	public void restoreMovingStack(ItemStack stack) {
+		packed = TankItemContents.flag(stack, "packed", false);
+		configureGroup(TankItemContents.height(stack));
+		restoreStack(stack);
+		updateGroupModelStates();
+	}
+
+	public int getRenderCapacity() {
+		return movingRenderCapacity >= 0 ? movingRenderCapacity : getStorageWrapper().getCapacity();
+	}
+
+	public void restoreMovingRenderStack(ItemStack stack, @Nullable BlockPos primary) {
+		clearLinkedStorage();
+		stack = stack.copy();
+		LinkedStorageStackData.clear(stack);
+		CompoundTag renderData = stack.getOrCreateTag().getCompound(StorageWrapper.RENDER_INFO_TAG);
+		movingRenderCapacity = -1;
+		if (renderData.contains(MovingTankContents.RENDER_TAG)) {
+			TankItemContents.write(stack, renderData.getCompound(MovingTankContents.RENDER_TAG));
+			if (renderData.contains(MovingTankContents.RENDER_CAPACITY_TAG)) {
+				movingRenderCapacity = renderData.getInt(MovingTankContents.RENDER_CAPACITY_TAG);
+			}
+		}
+		primaryPos = primary;
+		height = primary == null ? TankItemContents.height(stack) : 1;
+		packed = TankItemContents.flag(stack, "packed", false);
+		restoreStack(stack);
 	}
 	public static void tick(Level level, BlockPos pos, TankBlockEntity tank) {
 		if (tank.isPrimary() && !tank.packed && !tank.isSecondaryLinkedStorageEndpoint(level)) {

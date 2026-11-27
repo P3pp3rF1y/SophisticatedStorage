@@ -1153,7 +1153,7 @@ public class StorageTierUpgradeItem extends ItemBase {
 			return Optional.ofNullable(blockUpgradeDefinitions.get(block));
 		}
 
-		private Optional<TankBlock> getTankUpgrade(TankBlock current) {
+		public Optional<TankBlock> getTankUpgrade(TankBlock current) {
 			return Optional.ofNullable(TANK_UPGRADES.getOrDefault(this, Map.of()).get(current));
 		}
 	}

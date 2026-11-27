@@ -143,7 +143,8 @@ public class TankBlock extends StorageBlockBase {
 				}
 				return InteractionResult.SUCCESS;
 			}
-			if (!primary.isPacked() && (FluidUtil.interactWithFluidHandler(player, hand, primary.getStorageWrapper().getTankFluidHandler())
+			if (!primary.isPacked() && (FluidUtil.interactWithFluidHandler(player, hand,
+					new ContentsFilteredFluidHandler(primary.getStorageWrapper().getTankFluidHandler(), primary::isLocked))
 					|| tryAddSingleUpgrade(player, hand, primary, stack))) {
 				return InteractionResult.SUCCESS;
 			}
@@ -162,7 +163,7 @@ public class TankBlock extends StorageBlockBase {
 	}
 	@Override
 	public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
-		if (!state.is(newState.getBlock())) {
+		if (!moving && !state.is(newState.getBlock())) {
 			WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).ifPresent(TankBlockEntity::onSegmentRemoved);
 		}
 		super.onRemove(state, level, pos, newState, moving);

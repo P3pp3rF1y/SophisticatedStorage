@@ -29,6 +29,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.api.StorageContentsType;
 import net.p3pp3rf1y.sophisticatedcore.controller.IControllableStorage;
+import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
+import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageStackData;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.IUpgradeItem;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.magnet.MagnetUpgradeItem;
@@ -57,6 +59,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
@@ -319,6 +322,396 @@ class TankStorageWrapperTest {
 
 		assertEquals(500, drained.getAmount());
 		assertTrue(ItemStack.isSameItemSameTags(original, stack));
+	}
+	@Test
+	void getCapabilityRetainedHandlerReportsUnavailableTankViewsForStackedItems() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		stack.setCount(2);
+		ItemStack unavailable = stack.copy();
+
+		ItemStack container = capability.getContainer();
+		int tanks = capability.getTanks();
+		int capacity = capability.getTankCapacity(0);
+		FluidStack fluid = capability.getFluidInTank(0);
+		boolean valid = capability.isFluidValid(0, water);
+
+		assertSame(stack, container);
+		assertEquals(0, tanks);
+		assertEquals(0, capacity);
+		assertTrue(fluid.isEmpty());
+		assertFalse(valid);
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(2, stack.getCount());
+	}
+	@Test
+	void getCapabilityRetainedHandlerReportsUnavailableTankViewsForMissingLinkedHost() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		LinkedStorageStackData.setEndpoint(stack, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
+		ItemStack unavailable = stack.copy();
+
+		ItemStack container = capability.getContainer();
+		int tanks = capability.getTanks();
+		int capacity = capability.getTankCapacity(0);
+		FluidStack fluid = capability.getFluidInTank(0);
+		boolean valid = capability.isFluidValid(0, water);
+
+		assertSame(stack, container);
+		assertEquals(0, tanks);
+		assertEquals(0, capacity);
+		assertTrue(fluid.isEmpty());
+		assertFalse(valid);
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(1, stack.getCount());
+	}
+	@Test
+	void fillRetainedItemCapabilityRejectsStackedItems() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		stack.setCount(2);
+		ItemStack unavailable = stack.copy();
+
+		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(2, stack.getCount());
+	}
+	@Test
+	void fillRetainedItemCapabilityRejectsMissingLinkedHost() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		LinkedStorageStackData.setEndpoint(stack, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
+		ItemStack unavailable = stack.copy();
+
+		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(1, stack.getCount());
+	}
+	@Test
+	void drainRetainedItemCapabilityByAmountRejectsStackedItems() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		stack.setCount(2);
+		ItemStack unavailable = stack.copy();
+
+		FluidStack drained = capability.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+
+		assertTrue(drained.isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(2, stack.getCount());
+	}
+	@Test
+	void drainRetainedItemCapabilityByResourceRejectsStackedItems() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		stack.setCount(2);
+		ItemStack unavailable = stack.copy();
+
+		FluidStack drained = capability.drain(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertTrue(drained.isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(2, stack.getCount());
+	}
+	@Test
+	void drainRetainedItemCapabilityByAmountRejectsMissingLinkedHost() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		LinkedStorageStackData.setEndpoint(stack, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
+		ItemStack unavailable = stack.copy();
+
+		FluidStack drained = capability.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+
+		assertTrue(drained.isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(1, stack.getCount());
+	}
+	@Test
+	void drainRetainedItemCapabilityByResourceRejectsMissingLinkedHost() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		LinkedStorageStackData.setEndpoint(stack, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
+		ItemStack unavailable = stack.copy();
+
+		FluidStack drained = capability.drain(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertTrue(drained.isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(unavailable, stack));
+		assertEquals(1, stack.getCount());
+	}
+	@Test
+	void getCapabilityRetainedHandlerReportsFluidAfterStackCountIsRestored() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		stack.setCount(2);
+		capability.getTanks();
+		stack.setCount(1);
+
+		int tanks = capability.getTanks();
+		FluidStack fluid = capability.getFluidInTank(0);
+
+		assertEquals(1, tanks);
+		assertSame(Fluids.WATER, fluid.getFluid());
+		assertEquals(1000, fluid.getAmount());
+	}
+	@Test
+	void getCapabilityRetainedHandlerReportsFluidAfterMissingLinkedEndpointIsRemoved() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		LinkedStorageStackData.setEndpoint(stack, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
+		capability.getTanks();
+		LinkedStorageStackData.clear(stack);
+
+		int tanks = capability.getTanks();
+		FluidStack fluid = capability.getFluidInTank(0);
+
+		assertEquals(1, tanks);
+		assertSame(Fluids.WATER, fluid.getFluid());
+		assertEquals(1000, fluid.getAmount());
+	}
+	@Test
+	void drainRetainedItemCapabilityResumesAfterStackCountIsRestored() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		stack.setCount(2);
+		capability.getTanks();
+		stack.setCount(1);
+
+		FluidStack drained = capability.drain(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertSame(Fluids.WATER, drained.getFluid());
+		assertEquals(1000, drained.getAmount());
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+	}
+	@Test
+	void drainRetainedItemCapabilityResumesAfterMissingLinkedEndpointIsRemoved() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		LinkedStorageStackData.setEndpoint(stack, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
+		capability.getTanks();
+		LinkedStorageStackData.clear(stack);
+
+		FluidStack drained = capability.drain(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertSame(Fluids.WATER, drained.getFluid());
+		assertEquals(1000, drained.getAmount());
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+	}
+	@Test
+	void fillRetainedItemCapabilityRejectsNewlyLockedEmptyStorage() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		TankItemContents.setFlag(stack, "locked", true);
+		ItemStack original = stack.copy();
+
+		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(original, stack));
+	}
+	@Test
+	void fillRetainedItemCapabilityExecutesAfterUnlocking() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		TankItemContents.setFlag(stack, "locked", true);
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		TankItemContents.setFlag(stack, "locked", false);
+
+		int filled = capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(1000, filled);
+		assertSame(Fluids.WATER, capability.getFluidInTank(0).getFluid());
+		assertEquals(1000, capability.getFluidInTank(0).getAmount());
+	}
+	@Test
+	void fillRetainedItemCapabilitySimulatesAfterUnlockingWithoutChangingContents() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		TankItemContents.setFlag(stack, "locked", true);
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		TankItemContents.setFlag(stack, "locked", false);
+		ItemStack empty = stack.copy();
+
+		int filled = capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.SIMULATE);
+
+		assertEquals(1000, filled);
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(empty, stack));
+	}
+	@Test
+	void isFluidValidRetainedItemCapabilityRejectsWaterWhenLockedAndEmpty() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		TankItemContents.setFlag(stack, "locked", true);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+
+		boolean valid = capability.isFluidValid(0, water);
+
+		assertFalse(valid);
+	}
+	@Test
+	void isFluidValidRetainedItemCapabilityRejectsLavaWhenLockedAndEmpty() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		TankItemContents.setFlag(stack, "locked", true);
+		FluidStack lava = new FluidStack(Fluids.LAVA, 1000);
+
+		boolean valid = capability.isFluidValid(0, lava);
+
+		assertFalse(valid);
+	}
+	@Test
+	void isFluidValidRetainedItemCapabilityAcceptsMatchingContentsWhenLocked() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+
+		boolean valid = capability.isFluidValid(0, water);
+
+		assertTrue(valid);
+	}
+	@Test
+	void isFluidValidRetainedItemCapabilityRejectsDifferentContentsWhenLocked() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+		FluidStack lava = new FluidStack(Fluids.LAVA, 1000);
+
+		boolean valid = capability.isFluidValid(0, lava);
+
+		assertFalse(valid);
+	}
+	@Test
+	void fillRetainedItemCapabilityAcceptsMatchingContentsWhenLocked() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+
+		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(1000, filled);
+		assertSame(Fluids.WATER, capability.getFluidInTank(0).getFluid());
+		assertEquals(2000, capability.getFluidInTank(0).getAmount());
+	}
+	@Test
+	void fillRetainedItemCapabilityRejectsDifferentContentsWhenLocked() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+		FluidStack lava = new FluidStack(Fluids.LAVA, 1000);
+		ItemStack original = stack.copy();
+
+		int filled = capability.fill(lava, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertSame(Fluids.WATER, capability.getFluidInTank(0).getFluid());
+		assertEquals(1000, capability.getFluidInTank(0).getAmount());
+		assertTrue(ItemStack.isSameItemSameTags(original, stack));
+	}
+	@Test
+	void drainRetainedItemCapabilityByAmountSimulatesLockedStorageWithoutChangingContents() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+		ItemStack original = stack.copy();
+
+		FluidStack drained = capability.drain(1000, IFluidHandler.FluidAction.SIMULATE);
+
+		assertSame(Fluids.WATER, drained.getFluid());
+		assertEquals(1000, drained.getAmount());
+		assertEquals(1000, capability.getFluidInTank(0).getAmount());
+		assertTrue(ItemStack.isSameItemSameTags(original, stack));
+	}
+	@Test
+	void drainRetainedItemCapabilityByResourceSimulatesLockedStorageWithoutChangingContents() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+		ItemStack original = stack.copy();
+
+		FluidStack drained = capability.drain(water, IFluidHandler.FluidAction.SIMULATE);
+
+		assertSame(Fluids.WATER, drained.getFluid());
+		assertEquals(1000, drained.getAmount());
+		assertEquals(1000, capability.getFluidInTank(0).getAmount());
+		assertTrue(ItemStack.isSameItemSameTags(original, stack));
+	}
+	@Test
+	void drainRetainedItemCapabilityByAmountExecutesOnLockedStorage() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+
+		FluidStack drained = capability.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+
+		assertSame(Fluids.WATER, drained.getFluid());
+		assertEquals(1000, drained.getAmount());
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+	}
+	@Test
+	void drainRetainedItemCapabilityByResourceExecutesOnLockedStorage() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+
+		FluidStack drained = capability.drain(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertSame(Fluids.WATER, drained.getFluid());
+		assertEquals(1000, drained.getAmount());
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+	}
+	@Test
+	void fillRetainedItemCapabilityRejectsLockedStorageAfterDraining() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+		TankItemContents.setFlag(stack, "locked", true);
+		capability.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+		ItemStack empty = stack.copy();
+
+		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+		assertTrue(ItemStack.isSameItemSameTags(empty, stack));
 	}
 	@Test
 	void onItemUseFirstConsumesOnlyOneMatchingPortableTankInCreative() {

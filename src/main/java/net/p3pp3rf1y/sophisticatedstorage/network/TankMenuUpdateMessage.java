@@ -3,7 +3,7 @@ package net.p3pp3rf1y.sophisticatedstorage.network;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
-import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
+import net.p3pp3rf1y.sophisticatedstorage.common.gui.ITankMenu;
 
 import java.util.function.Supplier;
 
@@ -21,8 +21,8 @@ public record TankMenuUpdateMessage(int containerId, int amount, int capacity) {
 	static void onMessage(TankMenuUpdateMessage message, Supplier<NetworkEvent.Context> contextSupplier) {
 		NetworkEvent.Context context = contextSupplier.get();
 		context.enqueueWork(() -> {
-			if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.containerMenu instanceof TankContainerMenu menu
-					&& menu.containerId == message.containerId) {
+			if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.containerMenu instanceof ITankMenu menu
+					&& Minecraft.getInstance().player.containerMenu.containerId == message.containerId) {
 				menu.setFluidData(message.amount, message.capacity);
 			}
 		});

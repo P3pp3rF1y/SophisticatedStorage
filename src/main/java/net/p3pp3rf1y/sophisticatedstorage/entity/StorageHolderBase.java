@@ -22,9 +22,11 @@ import net.p3pp3rf1y.sophisticatedcore.api.IStorageSavedData;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.api.IUpgradeRenderer;
 import net.p3pp3rf1y.sophisticatedcore.client.render.UpgradeRenderRegistry;
+import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageBlockEndpoint;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageVirtualHost;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
+import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageHostDescriptor;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageStackData;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.IUpgradeRenderData;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderInfo;
@@ -138,6 +140,10 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 			storageWrapper = NoopStorageWrapper.INSTANCE;
 			return;
 		}
+		if (storageItem.getItem() instanceof TankBlockItem) {
+			storageWrapper = new TankItemStorageWrapper(storageItem, this::onStackChanged);
+			return;
+		}
 		if (!NBTHelper.hasTag(storageItem, StorageWrapper.UUID_TAG)) {
 			NBTHelper.setUniqueId(storageItem, StorageWrapper.UUID_TAG, UUID.randomUUID());
 			setStorageItem(storageItem);
@@ -163,6 +169,9 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 	}
 
 	public void setStorageItem(ItemStack storageItem) {
+		if (storageItem.getItem() instanceof TankBlockItem && getLevel() instanceof ServerLevel serverLevel) {
+			TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(serverLevel, storageItem);
+		}
 		setSyncedStorageStack(storageItem);
 		storageWrapper = NoopStorageWrapper.INSTANCE; // reset storage wrapper to force update when it's next requested
 		clientLinkedStorageHost = null;
@@ -178,6 +187,12 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 		if (StorageBlockEntity.hasLinkedStorageEndpoint(storageItem)) {
 			if (getLevel() instanceof ServerLevel) {
 				return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageItem).orElse(NoopStorageWrapper.INSTANCE);
+			}
+			if (clientLinkedStorageHost == null && storageItem.getItem() instanceof TankBlockItem) {
+				LinkedStorageEndpointData endpoint = LinkedStorageStackData.getEndpoint(storageItem);
+				ClientLinkedStorageContents.getHostDescriptor(endpoint.groupId())
+						.ifPresent(descriptor -> ClientLinkedStorageContents.getContents(endpoint.groupId()).ifPresent(contents -> bindClientLinkedStorage(
+								TankLinkedStorageHostWrapper.create(contents, descriptor.getCompound(LinkedStorageHostDescriptor.VIRTUAL_CARRIER_TAG)))));
 			}
 			return clientLinkedStorageHost instanceof IStorageWrapper host ? host : NoopStorageWrapper.INSTANCE;
 		}
@@ -282,6 +297,10 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 	protected void updateRenderBlockEntityAttributes(ItemStack storageItem, StorageBlockEntity renderBlockEntity) {
 		if (updateRenderAttributes) {
 			updateRenderAttributes = false;
+			if (renderBlockEntity instanceof TankBlockEntity tank) {
+				tank.restoreMovingRenderStack(storageItem, null);
+				return;
+			}
 			renderBlockEntity.getOpenersCounter().setForPhysicalBlock(false);
 			if (renderBlockEntity.isLocked() != isLocked(storageItem)) {
 				renderBlockEntity.toggleLock();
@@ -385,6 +404,13 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 				CompoundTag renderInfo = linkedHost.getRenderInfo().getNbt().copy();
 				renderInfo.remove("tanks");
 				renderInfo.remove("battery");
+				if (getSyncedStorageStack().getItem() instanceof TankBlockItem && linkedHost instanceof TankStorageWrapper) {
+					ItemStack renderStack = MovingTankContents.snapshotContents(getSyncedStorageStack().copy(), linkedHost);
+					CompoundTag renderContents = TankItemContents.read(renderStack);
+					renderContents.getCompound(StorageWrapper.CONTENTS_TAG).remove(TankStorageWrapper.CONTAINERS_TAG);
+					renderInfo.put(MovingTankContents.RENDER_TAG, renderContents);
+					renderInfo.putInt(MovingTankContents.RENDER_CAPACITY_TAG, ((TankStorageWrapper) linkedHost).getCapacity());
+				}
 				ItemStack projected = getSyncedStorageStack().copy();
 				if (!projected.getOrCreateTag().getCompound(StorageWrapper.RENDER_INFO_TAG).equals(renderInfo)) {
 					projected.getOrCreateTag().put(StorageWrapper.RENDER_INFO_TAG, renderInfo.copy());
@@ -400,6 +426,9 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 			StorageLinkedStorageJukeboxPlaybackAnchors.refreshEntityAnchor(serverLevel, entity, endpoint);
 		}
 		runTickableUpgrades(level);
+		if (getStorageWrapper() instanceof TankStorageWrapper tank) {
+			tank.tickContainers(level.getGameTime());
+		}
 		runPickupOnItemEntities(level);
 	}
 

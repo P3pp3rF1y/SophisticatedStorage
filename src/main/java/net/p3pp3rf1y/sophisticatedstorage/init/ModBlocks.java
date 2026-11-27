@@ -425,7 +425,7 @@ public class ModBlocks {
 		DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
 			StorageSettingsTabControl.registerFactories();
 			MenuScreens.register(STORAGE_CONTAINER_TYPE.get(), StorageScreen::constructScreen);
-			MenuScreens.register(TANK_CONTAINER_TYPE.get(), TankScreen::new);
+			MenuScreens.<TankContainerMenu, TankScreen<TankContainerMenu>>register(TANK_CONTAINER_TYPE.get(), TankScreen::new);
 			MenuScreens.register(SETTINGS_CONTAINER_TYPE.get(), StorageSettingsScreen::constructScreen);
 			MenuScreens.register(LIMITED_BARREL_CONTAINER_TYPE.get(), LimitedBarrelScreen::new);
 			MenuScreens.register(LIMITED_BARREL_SETTINGS_CONTAINER_TYPE.get(), LimitedBarrelSettingsScreen::new);

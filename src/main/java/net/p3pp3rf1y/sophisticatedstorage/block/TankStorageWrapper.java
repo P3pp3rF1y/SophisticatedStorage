@@ -29,7 +29,7 @@ import java.util.function.Supplier;
 public abstract class TankStorageWrapper extends StorageWrapper {
 	static final String STORAGE_TYPE = "tank";
 	static final String FLUID_TAG = "tankFluid";
-	static final String CONTAINERS_TAG = "fluidContainers";
+	public static final String CONTAINERS_TAG = "fluidContainers";
 	private final Supplier<TankTier> tier;
 	private final IntSupplier height;
 	private final BooleanSupplier locked;

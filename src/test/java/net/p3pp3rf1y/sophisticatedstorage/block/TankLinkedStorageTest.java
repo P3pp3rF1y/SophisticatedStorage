@@ -228,13 +228,14 @@ class TankLinkedStorageTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	void fillOnALockedHostAcceptsOnlyTheExistingFluid(boolean matching) {
+	void fillThroughALockedEndpointAcceptsOnlyTheExistingFluid(boolean matching) {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
 		FluidStack incoming = new FluidStack(matching ? Fluids.WATER : Fluids.LAVA, 1000);
 		clearInvocations(fixture.contents);
 
-		int filled = fixture.host.getTankFluidHandler().fill(incoming, FluidAction.EXECUTE);
+		int filled = endpoint.fill(incoming, FluidAction.EXECUTE);
 
 		assertEquals(matching ? 1000 : 0, filled);
 		assertEquals(matching ? 51000 : 50000, fixture.host.getTankFluidHandler().getFluidInTank(0).getAmount());
@@ -244,24 +245,26 @@ class TankLinkedStorageTest {
 	}
 
 	@Test
-	void drainOnALockedHostRemovesAllMatchingFluid() {
+	void drainThroughALockedEndpointRemovesAllMatchingFluid() {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
-		fixture.host.getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
+		endpoint.fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
 
-		FluidStack drained = fixture.host.getTankFluidHandler().drain(51000, FluidAction.EXECUTE);
+		FluidStack drained = endpoint.drain(51000, FluidAction.EXECUTE);
 
 		assertEquals(51000, drained.getAmount());
 		assertTrue(fixture.host.getTankFluidHandler().getFluidInTank(0).isEmpty());
 	}
 
 	@Test
-	void fillRejectsAnEmptyLockedHostAfterDraining() {
+	void fillRejectsAnEmptyLockedEndpointAfterDraining() {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
-		fixture.host.getTankFluidHandler().drain(50000, FluidAction.EXECUTE);
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
+		endpoint.drain(50000, FluidAction.EXECUTE);
 
-		int filled = fixture.host.getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1), FluidAction.EXECUTE);
+		int filled = endpoint.fill(new FluidStack(Fluids.WATER, 1), FluidAction.EXECUTE);
 
 		assertEquals(0, filled);
 		assertTrue(fixture.host.getTankFluidHandler().getFluidInTank(0).isEmpty());

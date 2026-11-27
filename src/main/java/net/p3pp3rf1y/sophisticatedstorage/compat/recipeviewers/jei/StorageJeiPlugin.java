@@ -18,6 +18,7 @@ import net.minecraftforge.client.event.RecipesUpdatedEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.SettingsScreen;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.IRecipeViewerDisplayCatalog;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.IRecipeViewerDisplayContext;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.RecipeViewerDisplayCatalog;
@@ -83,10 +84,11 @@ public class StorageJeiPlugin implements IModPlugin {
 		registration.addGuiContainerHandler(TankScreen.class, new IGuiContainerHandler<>() {
 			@Override
 			public List<Rect2i> getGuiExtraAreas(TankScreen gui) {
+				StorageScreenBase<?> screen = gui;
 				List<Rect2i> ret = new ArrayList<>();
-				gui.getUpgradeSlotsRectangle().ifPresent(ret::add);
-				ret.addAll(gui.getUpgradeSettingsControl().getTabRectangles());
-				gui.getSortButtonsRectangle().ifPresent(ret::add);
+				screen.getUpgradeSlotsRectangle().ifPresent(ret::add);
+				ret.addAll(screen.getUpgradeSettingsControl().getTabRectangles());
+				screen.getSortButtonsRectangle().ifPresent(ret::add);
 				return ret;
 			}
 		});

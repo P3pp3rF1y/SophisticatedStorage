@@ -751,7 +751,7 @@ public abstract class StorageBlockEntity extends BlockEntity
 		});
 	}
 
-	private void clearLinkedStorage() {
+	protected void clearLinkedStorage() {
 		boolean hadLinkedStorage = linkedStorageEndpoint != null || linkedStorageHost != null;
 		closeLinkedStorageSubscription();
 		linkedStorageEndpoint = null;
