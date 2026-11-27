@@ -13,6 +13,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
@@ -117,9 +118,9 @@ class TankLinkedStorageTest {
 	@ParameterizedTest
 	@ValueSource(strings = {"sophisticatedstorage:storage", "sophisticatedbackpacks:backpack", "minecraft:chest"})
 	void getCompatibilityRejectsOtherHostFamilies(String factoryId) {
-		var adapter = new TankItemLinkedStorageEndpointAdapter();
+		TankItemLinkedStorageEndpointAdapter adapter = new TankItemLinkedStorageEndpointAdapter();
 		ItemStack tank = new ItemStack(ModBlocks.NETHERITE_TANK_ITEM.get());
-		var descriptor = new LinkedStorageHostDescriptor(Identifier.parse(factoryId), new CompoundTag());
+		LinkedStorageHostDescriptor descriptor = new LinkedStorageHostDescriptor(Identifier.parse(factoryId), new CompoundTag());
 
 		assertEquals(Compatibility.INCOMPATIBLE, adapter.getCompatibility(level, tank, descriptor));
 	}
@@ -152,7 +153,7 @@ class TankLinkedStorageTest {
 
 	@Test
 	void getCompatibilityAcceptsAnEmptyTankOfAnotherTier() {
-		var adapter = new TankItemLinkedStorageEndpointAdapter();
+		TankItemLinkedStorageEndpointAdapter adapter = new TankItemLinkedStorageEndpointAdapter();
 		LinkedStorageHostDescriptor descriptor = adapter.createHostDescriptor(level, new ItemStack(ModBlocks.NETHERITE_TANK_ITEM.get()));
 
 		assertEquals(Compatibility.COMPATIBLE, adapter.getCompatibility(level, new ItemStack(ModBlocks.TANK_ITEM.get()), descriptor));
@@ -161,7 +162,7 @@ class TankLinkedStorageTest {
 	@ParameterizedTest
 	@EnumSource(ContentsKind.class)
 	void getCompatibilityRejectsPopulatedItems(ContentsKind kind) {
-		var adapter = new TankItemLinkedStorageEndpointAdapter();
+		TankItemLinkedStorageEndpointAdapter adapter = new TankItemLinkedStorageEndpointAdapter();
 		ItemStack tank = new ItemStack(ModBlocks.IRON_TANK_ITEM.get());
 		LinkedStorageHostDescriptor descriptor = adapter.createHostDescriptor(level, tank);
 		populate(new TankItemStorageWrapper(tank), kind);
@@ -172,10 +173,10 @@ class TankLinkedStorageTest {
 	@ParameterizedTest
 	@EnumSource(ContentsKind.class)
 	void getCompatibilityAcceptsItemsAfterTheirLastContentsAreRemoved(ContentsKind kind) {
-		var adapter = new TankItemLinkedStorageEndpointAdapter();
+		TankItemLinkedStorageEndpointAdapter adapter = new TankItemLinkedStorageEndpointAdapter();
 		ItemStack tank = new ItemStack(ModBlocks.IRON_TANK_ITEM.get());
 		LinkedStorageHostDescriptor descriptor = adapter.createHostDescriptor(level, tank);
-		var wrapper = new TankItemStorageWrapper(tank);
+		TankItemStorageWrapper wrapper = new TankItemStorageWrapper(tank);
 		populate(wrapper, kind);
 		switch (kind) {
 			case FLUID -> extract(wrapper.getTankFluidHandler(), 1234);
@@ -202,7 +203,7 @@ class TankLinkedStorageTest {
 		ItemStack tank = new ItemStack(ModBlocks.IRON_TANK_ITEM.get());
 		populate(new TankItemStorageWrapper(tank), ContentsKind.UPGRADE);
 
-		var restored = new TankItemStorageWrapper(tank);
+		TankItemStorageWrapper restored = new TankItemStorageWrapper(tank);
 
 		assertTrue(restored.getUpgradeHandler().getStackInSlot(0).is(ModItems.PUMP_UPGRADE));
 	}
@@ -231,12 +232,13 @@ class TankLinkedStorageTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	void fillOnALockedHostAcceptsOnlyTheExistingFluid(boolean matching) {
+	void fillThroughALockedEndpointAcceptsOnlyTheExistingFluid(boolean matching) {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
 		clearInvocations(fixture.contents);
 
-		int filled = insert(fixture.host.getTankFluidHandler(), FluidResource.of(matching ? Fluids.WATER : Fluids.LAVA), 1000);
+		int filled = insert(endpoint, FluidResource.of(matching ? Fluids.WATER : Fluids.LAVA), 1000);
 
 		assertEquals(matching ? 1000 : 0, filled);
 		assertEquals(matching ? 51000 : 50000, fixture.host.getTankFluidHandler().getAmountAsLong(0));
@@ -246,26 +248,32 @@ class TankLinkedStorageTest {
 	}
 
 	@Test
-	void drainOnALockedHostRemovesAllMatchingFluid() {
+	void drainThroughALockedEndpointRemovesAllMatchingFluid() {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
-		insert(fixture.host.getTankFluidHandler(), FluidResource.of(Fluids.WATER), 1000);
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
+		insert(endpoint, FluidResource.of(Fluids.WATER), 1000);
 
-		assertEquals(51000, extract(fixture.host.getTankFluidHandler(), 51000));
+		int extracted = extract(endpoint, 51000);
+
+		assertEquals(51000, extracted);
 		assertTrue(fixture.host.getTankFluidHandler().getFluidInTank(0).isEmpty());
 	}
 
 	@Test
-	void fillRejectsAnEmptyLockedHostAfterDraining() {
+	void fillRejectsAnEmptyLockedEndpointAfterDraining() {
 		HostFixture fixture = sharedHost();
 		fixture.host.onVirtualCarrierChanged(TankLinkedStorageHostWrapper.carrier(TankTier.GOLD, 2, Component.literal("Resized"), true));
-		extract(fixture.host.getTankFluidHandler(), 50000);
+		ContentsFilteredFluidHandler endpoint = new ContentsFilteredFluidHandler(fixture.host.getTankFluidHandler(), () -> true);
+		extract(endpoint, 50000);
 
-		assertEquals(0, insert(fixture.host.getTankFluidHandler(), FluidResource.of(Fluids.WATER), 1));
+		int inserted = insert(endpoint, FluidResource.of(Fluids.WATER), 1);
+
+		assertEquals(0, inserted);
 		assertTrue(fixture.host.getTankFluidHandler().getFluidInTank(0).isEmpty());
 	}
 
-	private static int insert(TankFluidHandler handler, FluidResource resource, int amount) {
+	private static int insert(IStorageFluidHandler handler, FluidResource resource, int amount) {
 		try (Transaction tx = Transaction.openRoot()) {
 			int result = handler.insert(0, resource, amount, tx, true);
 			tx.commit();
@@ -273,7 +281,7 @@ class TankLinkedStorageTest {
 		}
 	}
 
-	private static int extract(TankFluidHandler handler, int amount) {
+	private static int extract(IStorageFluidHandler handler, int amount) {
 		try (Transaction tx = Transaction.openRoot()) {
 			int result = handler.extract(0, FluidResource.of(Fluids.WATER), amount, tx, true);
 			tx.commit();
@@ -293,7 +301,7 @@ class TankLinkedStorageTest {
 	}
 
 	private static HostFixture sharedHost() {
-		var contents = mock(ILinkedStorageContents.class);
+		ILinkedStorageContents contents = mock(ILinkedStorageContents.class);
 		UUID id = UUID.randomUUID();
 		when(contents.contents()).thenReturn(new ContainerContents());
 		when(contents.groupId()).thenReturn(id);

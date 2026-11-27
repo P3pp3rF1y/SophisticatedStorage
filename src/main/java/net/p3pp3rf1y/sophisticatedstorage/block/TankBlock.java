@@ -143,9 +143,9 @@ public class TankBlock extends StorageBlockBase {
 				}
 				return InteractionResult.SUCCESS;
 			}
-			if (!primary.isPacked()
-					&& (FluidUtil.interactWithFluidHandler(player, hand, primary.getBlockPos(), primary.getStorageWrapper().getTankFluidHandler())
-							|| tryAddSingleUpgrade(player, primary, stack).consumesAction())) {
+			if (!primary.isPacked() && (FluidUtil.interactWithFluidHandler(player, hand, primary.getBlockPos(),
+					new ContentsFilteredFluidHandler(primary.getStorageWrapper().getTankFluidHandler(), primary::isLocked))
+					|| tryAddSingleUpgrade(player, primary, stack).consumesAction())) {
 				return InteractionResult.SUCCESS;
 			}
 			return InteractionResult.TRY_WITH_EMPTY_HAND;

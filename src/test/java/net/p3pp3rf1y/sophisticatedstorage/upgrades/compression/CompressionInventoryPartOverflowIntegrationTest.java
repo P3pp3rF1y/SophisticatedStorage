@@ -53,8 +53,11 @@ class CompressionInventoryPartOverflowIntegrationTest {
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
 		Bootstrap.validate();
-		Items.DIAMOND.builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build());
-		Items.GOLD_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build());
+		DataComponentMap components = DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build();
+		for (Item item : Set.of(Items.DIAMOND, Items.GOLD_INGOT)) {
+			item.builtInRegistryHolder().bindComponents(components);
+			item.resetDefaultResource();
+		}
 	}
 
 	@BeforeEach

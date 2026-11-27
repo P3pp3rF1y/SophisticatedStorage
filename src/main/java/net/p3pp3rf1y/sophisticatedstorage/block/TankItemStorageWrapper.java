@@ -7,6 +7,7 @@ import net.neoforged.fml.util.thread.SidedThreadGroups;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
@@ -20,11 +21,21 @@ import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
 
 import javax.annotation.Nullable;
 
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+
 public class TankItemStorageWrapper extends TankStorageWrapper {
 	private final ItemStack stack;
 	private boolean loading = true;
+	private Runnable onChanged = () -> {
+	};
 
 	public TankItemStorageWrapper(ItemStack stack) {
+		this(stack, () -> {
+		});
+	}
+
+	public TankItemStorageWrapper(ItemStack stack, Runnable onChanged) {
 		super(() -> {
 		}, () -> {
 		}, () -> ((TankBlock) ((TankBlockItem) stack.getItem()).getBlock()).getTier(), () -> stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1),
@@ -48,6 +59,7 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 							.map(descriptor -> descriptor.getCompoundOrEmpty(LinkedStorageHostDescriptor.VIRTUAL_CARRIER_TAG))
 							.ifPresent(carrier -> setLinkedStorage(TankLinkedStorageHostWrapper.create(contents, carrier))));
 		}
+		this.onChanged = onChanged;
 		loading = false;
 	}
 
@@ -56,15 +68,75 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 		if (RegistryHelper.getRegistryAccess().isEmpty()) {
 			return null;
 		}
-		return new ControllerFluidHandler(() -> {
+		return new ItemFluidHandler(stack, () -> {
 			if (stack.getCount() != 1) {
-				return java.util.List.of();
+				return null;
 			}
 			TankItemStorageWrapper wrapper = new TankItemStorageWrapper(stack);
 			return stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) && wrapper.getLinkedStorage().isEmpty()
-					? java.util.List.of()
-					: java.util.List.of(wrapper.getTankFluidHandler());
+					? null
+					: new ContentsFilteredFluidHandler(wrapper.getTankFluidHandler(), () -> stack.getOrDefault(ModDataComponents.LOCKED, false));
 		});
+	}
+
+	private record ItemFluidHandler(ItemStack stack, Supplier<ResourceHandler<FluidResource>> delegateSupplier) implements ResourceHandler<FluidResource> {
+		@Override
+		public int size() {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.size();
+		}
+
+		@Override
+		public FluidResource getResource(int index) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? FluidResource.EMPTY : delegate.getResource(index);
+		}
+
+		@Override
+		public long getAmountAsLong(int index) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.getAmountAsLong(index);
+		}
+
+		@Override
+		public long getCapacityAsLong(int index, FluidResource resource) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.getCapacityAsLong(index, resource);
+		}
+
+		@Override
+		public boolean isValid(int index, FluidResource resource) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate != null && delegate.isValid(index, resource);
+		}
+
+		@Override
+		public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.insert(index, resource, amount, transaction);
+		}
+
+		@Override
+		public int insert(FluidResource resource, int amount, TransactionContext transaction) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.insert(resource, amount, transaction);
+		}
+
+		@Override
+		public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.extract(index, resource, amount, transaction);
+		}
+
+		@Override
+		public int extract(FluidResource resource, int amount, TransactionContext transaction) {
+			ResourceHandler<FluidResource> delegate = delegateSupplier.get();
+			return delegate == null ? 0 : delegate.extract(resource, amount, transaction);
+		}
+	}
+
+	public void refreshContents(ItemStack snapshot) {
+		loadPartition(TankItemContents.read(snapshot));
 	}
 
 	@Override
@@ -78,10 +150,11 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 			return;
 		}
 		TankItemContents.write(stack, partitionContents(getTankFluidHandler().getFluidInTank(0),
-				java.util.stream.IntStream.range(0, getUpgradeHandler().size()).mapToObj(slot -> getUpgradeHandler().getStackInSlot(slot)).toList(), true));
+				IntStream.range(0, getUpgradeHandler().size()).mapToObj(slot -> getUpgradeHandler().getStackInSlot(slot)).toList(), true));
 		if (contentsUuid != null) {
 			stack.set(ModCoreDataComponents.STORAGE_UUID, contentsUuid);
 		}
+		onChanged.run();
 	}
 
 	@Override
