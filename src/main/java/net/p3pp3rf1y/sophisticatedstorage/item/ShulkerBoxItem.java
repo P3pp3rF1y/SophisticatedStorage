@@ -94,12 +94,13 @@ public class ShulkerBoxItem extends StorageBlockItem implements IStashStorageIte
 	}
 
 	public int stash(HolderLookup.Provider registries, ItemStack storageStack, ItemResource resource, int amount, TransactionContext tx) {
-		IStorageWrapper wrapper = getStashWrapper(registries, storageStack);
-		if (wrapper instanceof StackStorageWrapper stackStorageWrapper && wrapper.getContentsUuid().isEmpty()) {
-			stackStorageWrapper.ensureContentsUuid();
+		if (storageStack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)) {
+			return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageStack)
+					.map(host -> host.getInventoryForUpgradeProcessing().insert(resource, amount, tx)).orElse(0);
 		}
-		if (wrapper == NoopStorageWrapper.INSTANCE) {
-			return 0;
+		StackStorageWrapper wrapper = StackStorageWrapper.fromStack(registries, storageStack);
+		if (wrapper.getContentsUuid().isEmpty()) {
+			wrapper.ensureContentsUuid();
 		}
 		return wrapper.getInventoryForUpgradeProcessing().insert(resource, amount, tx);
 	}
@@ -128,7 +129,7 @@ public class ShulkerBoxItem extends StorageBlockItem implements IStashStorageIte
 		if (storageStack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)) {
 			return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageStack).orElse(NoopStorageWrapper.INSTANCE);
 		}
-		return StackStorageWrapper.fromStack(registries, storageStack);
+		return StackStorageWrapper.fromStackForPreview(registries, storageStack);
 	}
 
 	@Override
