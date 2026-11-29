@@ -126,7 +126,7 @@ public class ShulkerBoxItem extends StorageBlockItem implements IStashStorageIte
 		if (storageStack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)) {
 			return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageStack).orElse(NoopStorageWrapper.INSTANCE);
 		}
-		return StackStorageWrapper.fromStack(registries, storageStack);
+		return StackStorageWrapper.fromStackForPreview(registries, storageStack);
 	}
 
 	@Override
