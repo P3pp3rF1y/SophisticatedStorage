@@ -20,13 +20,27 @@ import java.util.UUID;
 public class StackStorageWrapper extends StorageWrapper {
 	private static final String CONTENTS_TAG = "contents";
 	private ItemStack storageStack;
+	private final boolean preview;
 
 	public StackStorageWrapper(ItemStack storageStack) {
+		this(storageStack, false);
+	}
+
+	private StackStorageWrapper(ItemStack storageStack, boolean preview) {
 		super(() -> () -> {
 		}, () -> {
 		}, () -> {
 		});
+		this.preview = preview;
 		setStorageStack(storageStack);
+	}
+
+	public static StackStorageWrapper fromStackForPreview(HolderLookup.Provider registries, ItemStack stack) {
+		if (stack.has(ModCoreDataComponents.STORAGE_UUID) || StorageBlockEntity.getLinkedStorageEndpointData(stack).isPresent()) {
+			return fromStack(registries, stack);
+		}
+		// Legacy normalization and slot loading may update stack components; never update the live preview stack.
+		return new StackStorageWrapper(stack.copy(), true);
 	}
 
 	public static StackStorageWrapper fromStack(HolderLookup.Provider registries, ItemStack stack) {
@@ -108,6 +122,9 @@ public class StackStorageWrapper extends StorageWrapper {
 			return new CompoundTag();
 		}
 		return StorageBlockItem.getEntityWrapperTagFromStack(storageStack).map(wrapperTag -> wrapperTag.getCompound(CONTENTS_TAG)).orElseGet(() -> {
+			if (preview) {
+				return super.getContentsNbt();
+			}
 			if (contentsUuid == null) {
 				contentsUuid = getNewUuid();
 			}
