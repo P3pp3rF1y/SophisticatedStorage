@@ -161,7 +161,7 @@ public class ShulkerBoxItem extends StorageBlockItem implements IStashStorageIte
 
 	@Override
 	public StashResult getItemStashable(ItemStack storageStack, ItemStack stack) {
-		return getStashWrapper(storageStack).map(wrapper -> {
+		return getStashWrapper(storageStack, true).map(wrapper -> {
 			if (wrapper.getInventoryForUpgradeProcessing().insertItem(stack, true).getCount() == stack.getCount()) {
 				return StashResult.NO_SPACE;
 			}
@@ -174,8 +174,15 @@ public class ShulkerBoxItem extends StorageBlockItem implements IStashStorageIte
 	}
 
 	private static Optional<IStorageWrapper> getStashWrapper(ItemStack storageStack) {
+		return getStashWrapper(storageStack, false);
+	}
+
+	private static Optional<IStorageWrapper> getStashWrapper(ItemStack storageStack, boolean preview) {
 		if (StorageBlockEntity.hasLinkedStorageEndpoint(storageStack)) {
 			return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageStack);
+		}
+		if (preview && getContentsUuid(storageStack).isEmpty()) {
+			return Optional.of(StackStorageWrapper.fromStackForPreview(storageStack));
 		}
 		return storageStack.getCapability(CapabilityStorageWrapper.getCapabilityInstance()).resolve().map(wrapper -> (IStorageWrapper) wrapper);
 	}

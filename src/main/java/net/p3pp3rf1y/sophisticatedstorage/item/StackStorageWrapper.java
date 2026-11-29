@@ -20,13 +20,24 @@ import java.util.UUID;
 public class StackStorageWrapper extends StorageWrapper {
 	private static final String CONTENTS_TAG = "contents";
 	private final ItemStack storageStack;
+	private final boolean preview;
 
 	public StackStorageWrapper(ItemStack storageStack) {
+		this(storageStack, false);
+	}
+
+	private StackStorageWrapper(ItemStack storageStack, boolean preview) {
 		super(() -> () -> {
 		}, () -> {
 		}, () -> {
 		});
 		this.storageStack = storageStack;
+		this.preview = preview;
+	}
+
+	static StackStorageWrapper fromStackForPreview(ItemStack stack) {
+		// Loading legacy slot data may normalize NBT. Keep all preview work off the live stack.
+		return new StackStorageWrapper(stack.copy(), true);
 	}
 
 	public void ensureContentsUuid() {
@@ -90,6 +101,9 @@ public class StackStorageWrapper extends StorageWrapper {
 			return new CompoundTag();
 		}
 		return StorageBlockItem.getEntityWrapperTagFromStack(storageStack).map(wrapperTag -> wrapperTag.getCompound(CONTENTS_TAG)).orElseGet(() -> {
+			if (preview) {
+				return super.getContentsNbt();
+			}
 			if (contentsUuid == null) {
 				contentsUuid = getNewUuid();
 			}
