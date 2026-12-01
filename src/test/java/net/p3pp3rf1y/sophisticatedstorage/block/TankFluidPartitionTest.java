@@ -1,9 +1,9 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.neoforged.neoforge.fluids.FluidType;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,14 +19,7 @@ class TankFluidPartitionTest {
 						for (boolean gas : new boolean[]{false, true}) {
 							TankFluidPartition result = TankFluidPartition.split(height, index, capacity, amount, gas);
 
-							assertEquals(amount, (long) result.lower() + result.dropped() + result.upper());
-							assertTrue(result.lower() >= 0 && result.dropped() >= 0 && result.upper() >= 0);
-							if (index == 0) {
-								assertEquals(0, result.lower());
-							}
-							if (index == height - 1) {
-								assertEquals(0, result.upper());
-							}
+							assertConservesVisibleShares(amount, height, index, result);
 						}
 					}
 				}
@@ -34,12 +27,31 @@ class TankFluidPartitionTest {
 		}
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void splitAllocatesFluidFromItsDensityDependentEnd(boolean gas) {
-		TankFluidPartition expected = gas ? new TankFluidPartition(0, 2000, 8000) : new TankFluidPartition(8000, 2000, 0);
+	private static void assertConservesVisibleShares(int amount, int height, int index, TankFluidPartition result) {
+		assertEquals(amount, (long) result.lower() + result.dropped() + result.upper());
+		assertTrue(result.lower() >= 0 && result.dropped() >= 0 && result.upper() >= 0);
+		if (index == 0) {
+			assertEquals(0, result.lower());
+		}
+		if (index == height - 1) {
+			assertEquals(0, result.upper());
+		}
+	}
 
-		TankFluidPartition result = TankFluidPartition.split(3, 1, 24000, 10000, gas);
+	@Test
+	void splitAllocatesLiquidFromBottom() {
+		TankFluidPartition expected = new TankFluidPartition(8000, 2000, 0);
+
+		TankFluidPartition result = TankFluidPartition.split(3, 1, 24000, 10000, false);
+
+		assertEquals(expected, result);
+	}
+
+	@Test
+	void splitAllocatesGasFromTop() {
+		TankFluidPartition expected = new TankFluidPartition(0, 2000, 8000);
+
+		TankFluidPartition result = TankFluidPartition.split(3, 1, 24000, 10000, true);
 
 		assertEquals(expected, result);
 	}
