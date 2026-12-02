@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 
 public class TankBlockEntity extends StorageBlockEntity implements INativeControllerFluidStorage {
+	private static final String PRIMARY_OFFSET_TAG = "tankPrimaryOffset";
 	private static final String PRIMARY_POS_TAG = "tankPrimary";
 	private static final String HEIGHT_TAG = "tankHeight";
 	private static final String PACKED_TAG = "tankPacked";
@@ -45,7 +46,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	private static final TankLinkedStorageEndpointAdapter ENDPOINT_ADAPTER = new TankLinkedStorageEndpointAdapter();
 
 	@Nullable
-	private BlockPos primaryPos;
+	private BlockPos primaryOffset;
 	private int height = 1;
 	private int movingRenderCapacity = -1;
 	private boolean packed;
@@ -146,7 +147,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 
 	@Override
 	public BlockPos getControlledStorageBlockPos() {
-		return primaryPos == null ? worldPosition : primaryPos;
+		return getPrimaryPos();
 	}
 
 	@Override
@@ -155,13 +156,18 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	}
 
 	public boolean isPrimary() {
-		return primaryPos == null || primaryPos.equals(worldPosition);
+		return primaryOffset == null;
+	}
+
+	private BlockPos getPrimaryPos() {
+		return primaryOffset == null ? worldPosition : worldPosition.offset(primaryOffset);
 	}
 
 	public Optional<TankBlockEntity> getPrimary() {
 		if (isPrimary()) {
 			return Optional.of(this);
 		}
+		BlockPos primaryPos = getPrimaryPos();
 		if (level == null || !level.hasChunkAt(primaryPos)) {
 			return Optional.empty();
 		}
@@ -351,7 +357,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		for (int index = 0; index < newHeight; index++) {
 			TankBlockEntity segment = WorldHelper.getBlockEntity(level, worldPosition.above(index), TankBlockEntity.class).orElseThrow();
 			segment.removeFromController();
-			segment.primaryPos = index == 0 ? null : worldPosition;
+			segment.primaryOffset = normalizePrimaryOffset(worldPosition.subtract(segment.worldPosition));
 			segment.height = index == 0 ? newHeight : 1;
 			if (index > 0) {
 				segment.getLocalWrapper().clearCanonicalStorageData();
@@ -731,8 +737,8 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 				movingRenderCapacity = renderData.copyTag().getInt(MovingTankContents.RENDER_CAPACITY_TAG);
 			}
 		}
-		primaryPos = primary;
-		height = primary == null ? stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1) : 1;
+		primaryOffset = normalizePrimaryOffset(primary == null ? null : primary.subtract(worldPosition));
+		height = isPrimary() ? stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1) : 1;
 		packed = stack.getOrDefault(ModDataComponents.PACKED, false);
 		restoreStack(stack);
 	}
@@ -772,8 +778,10 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	}
 
 	private void writeStructure(CompoundTag tag) {
-		if (primaryPos != null) {
-			tag.putLong(PRIMARY_POS_TAG, primaryPos.asLong());
+		tag.remove(PRIMARY_OFFSET_TAG);
+		tag.remove(PRIMARY_POS_TAG);
+		if (primaryOffset != null) {
+			tag.putLong(PRIMARY_OFFSET_TAG, primaryOffset.asLong());
 		}
 		tag.putInt(HEIGHT_TAG, height);
 		tag.putBoolean(PACKED_TAG, packed);
@@ -790,10 +798,21 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	}
 
 	private void readStructure(CompoundTag tag) {
-		primaryPos = tag.contains(PRIMARY_POS_TAG) ? BlockPos.of(tag.getLong(PRIMARY_POS_TAG)) : null;
+		if (tag.contains(PRIMARY_OFFSET_TAG)) {
+			primaryOffset = normalizePrimaryOffset(BlockPos.of(tag.getLong(PRIMARY_OFFSET_TAG)));
+		} else if (tag.contains(PRIMARY_POS_TAG)) {
+			primaryOffset = normalizePrimaryOffset(BlockPos.of(tag.getLong(PRIMARY_POS_TAG)).subtract(worldPosition));
+		} else {
+			primaryOffset = null;
+		}
 		height = tag.contains(HEIGHT_TAG) ? tag.getInt(HEIGHT_TAG) : 1;
 		TankTier.validateHeight(height);
 		packed = tag.getBoolean(PACKED_TAG);
+	}
+
+	@Nullable
+	private static BlockPos normalizePrimaryOffset(@Nullable BlockPos primaryOffset) {
+		return BlockPos.ZERO.equals(primaryOffset) ? null : primaryOffset;
 	}
 
 	@Override
