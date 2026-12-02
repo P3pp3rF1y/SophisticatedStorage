@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Optional;
 
 public class TankBlockEntity extends StorageBlockEntity implements INativeControllerFluidStorage {
+	private static final String PRIMARY_OFFSET_TAG = "tankPrimaryOffset";
 	private static final String PRIMARY_POS_TAG = "tankPrimary";
 	private static final String HEIGHT_TAG = "tankHeight";
 	private static final String PACKED_TAG = "tankPacked";
@@ -50,7 +51,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	private static final String PRIMARY_ENDPOINT_TAG = "tankPrimaryEndpoint";
 	private static final TankLinkedStorageEndpointAdapter ENDPOINT_ADAPTER = new TankLinkedStorageEndpointAdapter();
 	@Nullable
-	private BlockPos primaryPos;
+	private BlockPos primaryOffset;
 	private int height = 1;
 	private int movingRenderCapacity = -1;
 	private boolean packed;
@@ -142,19 +143,23 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	}
 	@Override
 	public BlockPos getControlledStorageBlockPos() {
-		return primaryPos == null ? worldPosition : primaryPos;
+		return getPrimaryPos();
 	}
 	@Override
 	public Optional<IStorageFluidHandler> getControllerFluidHandler() {
 		return isPrimary() ? Optional.ofNullable(getExternalFluidHandler(null)) : Optional.empty();
 	}
 	public boolean isPrimary() {
-		return primaryPos == null || primaryPos.equals(worldPosition);
+		return primaryOffset == null;
+	}
+	private BlockPos getPrimaryPos() {
+		return primaryOffset == null ? worldPosition : worldPosition.offset(primaryOffset);
 	}
 	public Optional<TankBlockEntity> getPrimary() {
 		if (isPrimary()) {
 			return Optional.of(this);
 		}
+		BlockPos primaryPos = getPrimaryPos();
 		if (level == null || !level.hasChunkAt(primaryPos)) {
 			return Optional.empty();
 		}
@@ -324,7 +329,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		for (int index = 0; index < newHeight; index++) {
 			TankBlockEntity segment = WorldHelper.getBlockEntity(level, worldPosition.above(index), TankBlockEntity.class).orElseThrow();
 			segment.removeFromController();
-			segment.primaryPos = index == 0 ? null : worldPosition;
+			segment.primaryOffset = normalizePrimaryOffset(worldPosition.subtract(segment.worldPosition));
 			segment.height = index == 0 ? newHeight : 1;
 			if (index > 0) {
 				segment.getLocalWrapper().clearCanonicalStorageData();
@@ -676,8 +681,8 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		renderStack.remove(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
 		renderStack.remove(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT);
 		movingRenderCapacity = renderStack.getOrDefault(ModDataComponents.TANK_RENDER_CAPACITY, -1);
-		primaryPos = primary;
-		height = primary == null ? renderStack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1) : 1;
+		primaryOffset = normalizePrimaryOffset(primary == null ? null : primary.subtract(worldPosition));
+		height = isPrimary() ? renderStack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1) : 1;
 		packed = renderStack.getOrDefault(ModDataComponents.PACKED, false);
 		restoreStack(renderStack);
 	}
@@ -708,8 +713,10 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		writeStructure(out);
 	}
 	private void writeStructure(ValueOutput out) {
-		if (primaryPos != null) {
-			out.putLong(PRIMARY_POS_TAG, primaryPos.asLong());
+		out.discard(PRIMARY_OFFSET_TAG);
+		out.discard(PRIMARY_POS_TAG);
+		if (primaryOffset != null) {
+			out.putLong(PRIMARY_OFFSET_TAG, primaryOffset.asLong());
 		}
 		out.putInt(HEIGHT_TAG, height);
 		out.putBoolean(PACKED_TAG, packed);
@@ -720,10 +727,20 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		super.loadAdditional(in);
 	}
 	private void readStructure(ValueInput in) {
-		primaryPos = in.getLong(PRIMARY_POS_TAG).isPresent() ? BlockPos.of(in.getLongOr(PRIMARY_POS_TAG, 0)) : null;
+		if (in.getLong(PRIMARY_OFFSET_TAG).isPresent()) {
+			primaryOffset = normalizePrimaryOffset(BlockPos.of(in.getLongOr(PRIMARY_OFFSET_TAG, 0)));
+		} else if (in.getLong(PRIMARY_POS_TAG).isPresent()) {
+			primaryOffset = normalizePrimaryOffset(BlockPos.of(in.getLongOr(PRIMARY_POS_TAG, 0)).subtract(worldPosition));
+		} else {
+			primaryOffset = null;
+		}
 		height = in.getIntOr(HEIGHT_TAG, 1);
 		TankTier.validateHeight(height);
 		packed = in.getBooleanOr(PACKED_TAG, false);
+	}
+	@Nullable
+	private static BlockPos normalizePrimaryOffset(@Nullable BlockPos primaryOffset) {
+		return BlockPos.ZERO.equals(primaryOffset) ? null : primaryOffset;
 	}
 	@Override
 	protected void saveSynchronizedData(ValueOutput out) {
