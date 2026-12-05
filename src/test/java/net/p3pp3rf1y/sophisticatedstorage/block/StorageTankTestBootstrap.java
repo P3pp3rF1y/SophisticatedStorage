@@ -32,6 +32,7 @@ import org.mockito.MockedStatic;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -135,14 +136,20 @@ final class StorageTankTestBootstrap {
 		method.invoke(registry);
 	}
 
+	@SafeVarargs
 	@SuppressWarnings("unchecked")
-	private static <T> void registerDeferred(DeferredRegister<T> deferred, IForgeRegistry<T> registry) throws ReflectiveOperationException {
+	static <T> void registerDeferred(DeferredRegister<T> deferred, IForgeRegistry<T> registry, RegistryObject<? extends T>... selected)
+			throws ReflectiveOperationException {
 		unfreeze(registry);
 		Field entriesField = DeferredRegister.class.getDeclaredField("entries");
 		entriesField.setAccessible(true);
 		Map<RegistryObject<T>, Supplier<? extends T>> entries = (Map<RegistryObject<T>, Supplier<? extends T>>) entriesField.get(deferred);
+		var selectedEntries = Arrays.asList(selected);
 		for (Map.Entry<RegistryObject<T>, Supplier<? extends T>> entry : entries.entrySet()) {
 			RegistryObject<T> object = entry.getKey();
+			if (!selectedEntries.isEmpty() && !selectedEntries.contains(object)) {
+				continue;
+			}
 			T value = registry.containsKey(object.getId()) ? registry.getValue(object.getId()) : entry.getValue().get();
 			if (!registry.containsKey(object.getId())) {
 				registry.register(object.getId(), value);

@@ -65,3 +65,10 @@ versionRange = "[${sc_version},)" #mandatory
 ordering = "NONE"
 # Side this dependency is applied on - BOTH, CLIENT or SERVER
 side = "BOTH"
+
+[[dependencies.sophisticatedstorage]]
+modId = "sophisticatedbackpacks"
+mandatory = false
+versionRange = "[${sb_version},)"
+ordering = "AFTER"
+side = "BOTH"
