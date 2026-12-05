@@ -245,7 +245,7 @@ public class DecorationTableBlockEntity extends BlockEntity implements Clearable
 				getItemDecorator(resource).ifPresent(inputItemDecorator -> {
 					TintDecorationResult decorationResult = decorateItem(inputItemDecorator, resource);
 					if (!decorationResult.result().isEmpty()) {
-						previewStacks.add(decorationResult.result());
+						previewStacks.addAll(itemDecorator.getPreviewVariants(decorationResult.result()));
 					}
 				});
 			});
@@ -615,6 +615,10 @@ public class DecorationTableBlockEntity extends BlockEntity implements Clearable
 
 		default List<ItemStack> getPreviewStackInputs(ItemStack input, boolean materialsInCraftingSlots) {
 			return List.of(input);
+		}
+
+		default List<ItemStack> getPreviewVariants(ItemStack decoratedPreview) {
+			return List.of(decoratedPreview);
 		}
 	}
 
