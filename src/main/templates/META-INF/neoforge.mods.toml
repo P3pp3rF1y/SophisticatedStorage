@@ -25,6 +25,13 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
+modId="sophisticatedbackpacks"
+type="optional"
+versionRange="${sb_version}"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
 modId="jei"
 type="optional"
 versionRange="${jei_version_range}"

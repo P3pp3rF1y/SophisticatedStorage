@@ -8,12 +8,16 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackLinkedStora
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackSettingsHandler;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
+import net.p3pp3rf1y.sophisticatedbackpacks.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedbackpacks.init.ModItems;
 import net.p3pp3rf1y.sophisticatedbackpacks.settings.BackpackMainSettingsContainer;
+import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.sleeping.SleepingUpgradeItem;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.SettingsContainerMenu;
 import net.p3pp3rf1y.sophisticatedcore.compat.ICompat;
+import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageHostFactories;
+import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
 import net.p3pp3rf1y.sophisticatedcore.settings.ISettingsCategory;
 import net.p3pp3rf1y.sophisticatedcore.settings.SettingsContainerBase;
 import net.p3pp3rf1y.sophisticatedcore.settings.main.MainSettingsCategory;
@@ -24,6 +28,7 @@ import net.p3pp3rf1y.sophisticatedstorage.common.gui.DecorationTableInputSlotPre
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageSettingsContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.util.DecorationHelper;
 
+import java.util.List;
 import java.util.Map;
 
 public class SBCompat implements ICompat {
@@ -42,7 +47,73 @@ public class SBCompat implements ICompat {
 			}
 		});
 		DecorationTableInputSlotPreview.registerPreviewStack(() -> new ItemStack(ModItems.BACKPACK.get()));
+		registerSleepingBagDecorator();
+		registerBackpackDecorator();
+	}
 
+	private static void registerSleepingBagDecorator() {
+		DecorationTableInputSlotPreview.registerPreviewStack(() -> new ItemStack(ModItems.SLEEPING_UPGRADE.get()));
+		DecorationTableBlockEntity.registerItemDecorator(item -> item == ModItems.SLEEPING_UPGRADE.get() || item == ModItems.SLEEPING_BAG_PREVIEW.get(),
+				new DecorationTableBlockEntity.IItemDecorator() {
+					@Override
+					public boolean supportsMaterials(ItemResource input) {
+						return false;
+					}
+
+					@Override
+					public boolean supportsTints(ItemResource input) {
+						return !input.has(ModDataComponents.SLEEPING_BAG_DEPLOYMENT);
+					}
+
+					@Override
+					public boolean supportsAccentTint(ItemResource input) {
+						return false;
+					}
+
+					@Override
+					public boolean supportsTopInnerTrim(ItemResource input) {
+						return false;
+					}
+
+					@Override
+					public ItemStack decorateWithMaterials(ItemStack input, Map<BarrelMaterial, Identifier> materialsToApply) {
+						return ItemStack.EMPTY;
+					}
+
+					@Override
+					public DecorationTableBlockEntity.TintDecorationResult decorateWithTints(ItemStack input, int mainColorToSet, int accentColorToSet) {
+						int original = SleepingUpgradeItem.getColor(input);
+						boolean preview = input.is(ModItems.SLEEPING_BAG_PREVIEW.get());
+						if (input.has(ModDataComponents.SLEEPING_BAG_DEPLOYMENT) || !preview && (mainColorToSet == -1 || mainColorToSet == original)) {
+							return DecorationTableBlockEntity.TintDecorationResult.EMPTY;
+						}
+						ItemStack result = input.copyWithCount(1);
+						if (mainColorToSet != -1) {
+							SleepingUpgradeItem.setColor(result, mainColorToSet);
+						}
+						return new DecorationTableBlockEntity.TintDecorationResult(result,
+								DecorationHelper.getDyePartsNeeded(mainColorToSet, -1, original, -1, 24, 0));
+					}
+
+					@Override
+					public List<ItemStack> getPreviewStackInputs(ItemStack input, boolean materialsInCraftingSlots) {
+						ItemStack preview = new ItemStack(ModItems.SLEEPING_BAG_PREVIEW.get());
+						SleepingUpgradeItem.setColor(preview, SleepingUpgradeItem.getColor(input));
+						return List.of(preview);
+					}
+
+					@Override
+					public List<ItemStack> getPreviewVariants(ItemStack decoratedPreview) {
+						ItemStack upgrade = new ItemStack(ModItems.SLEEPING_UPGRADE.get());
+						SleepingUpgradeItem.setColor(upgrade, SleepingUpgradeItem.getColor(decoratedPreview));
+						ItemStack backpack = new ItemStack(ModItems.BACKPACK.get());
+						backpack.set(ModCoreDataComponents.RENDER_DATA, RenderData.EMPTY.withUpgradeItems(List.of(upgrade)));
+						return List.of(decoratedPreview, backpack);
+					}
+				});
+	}
+
+	private static void registerBackpackDecorator() {
 		DecorationTableBlockEntity.registerItemDecorator(item -> item instanceof BackpackItem, new DecorationTableBlockEntity.IItemDecorator() {
 			@Override
 			public boolean supportsMaterials(ItemResource input) {
