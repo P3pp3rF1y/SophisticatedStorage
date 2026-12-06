@@ -740,13 +740,17 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
 		}
 
 		public void setPreviewStacks(List<ItemStack> previewStacks) {
+			boolean keepSelection = selectedPreview < this.previewStacks.size() && selectedPreview < previewStacks.size()
+					&& this.previewStacks.get(selectedPreview).is(previewStacks.get(selectedPreview).getItem());
 			this.previewStacks.clear();
 			this.previewStacks.addAll(previewStacks);
-			selectedPreview = 0;
-			useDefaultReferenceRotation = true;
-			materialRotationActive = false;
+			if (!keepSelection) {
+				selectedPreview = 0;
+				useDefaultReferenceRotation = true;
+				materialRotationActive = false;
+				resetToDefaultRotation();
+			}
 			updatePreviewStackButtons();
-			resetToDefaultRotation();
 		}
 
 		private void updatePreviewStackButtons() {
