@@ -21,6 +21,7 @@ import net.p3pp3rf1y.sophisticatedcore.util.WorldHelper;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
+import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
 
 import javax.annotation.Nullable;
 
@@ -671,6 +672,9 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	}
 
 	public void restoreMovingRenderStack(ItemStack stack, @Nullable BlockPos primary) {
+		if (stack.isEmpty() || !(stack.getItem() instanceof TankBlockItem)) {
+			return;
+		}
 		clearLinkedStorage();
 		stack = stack.copy();
 		LinkedStorageStackData.clear(stack);
