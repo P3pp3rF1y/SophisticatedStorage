@@ -6,6 +6,7 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -13,6 +14,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
@@ -25,6 +27,7 @@ import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointRole;
 import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
+import net.p3pp3rf1y.sophisticatedstorage.entity.StorageHolderBase;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
@@ -33,6 +36,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
 
 import java.util.List;
@@ -40,6 +45,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -52,7 +58,8 @@ class MovingTankContentsTest {
 		StorageLinkedCapabilitiesTest.bootstrapMinecraft();
 		Fluids.WATER.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		Fluids.LAVA.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
-		for (Item item : List.of(ModBlocks.GOLD_TANK_ITEM.get(), ModItems.STACK_UPGRADE_TIER_1.get(), Items.BUCKET, Items.WATER_BUCKET)) {
+		for (Item item : List.of(ModBlocks.GOLD_TANK_ITEM.get(), ModItems.STACK_UPGRADE_TIER_1.get(), Items.BUCKET, Items.WATER_BUCKET, Items.AIR, Items.STONE,
+				ModBlocks.CHEST_ITEM.get())) {
 			item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		}
 	}
@@ -349,6 +356,82 @@ class MovingTankContentsTest {
 
 		assertEquals(2000, rendered.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
 		assertEquals(64000, rendered.getRenderCapacity());
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidRenderStacks")
+	void restoreMovingRenderStackIgnoresInvalidSnapshotsWithoutChangingExistingState(ItemStack invalid) {
+		TankBlockEntity rendered = renderedTank();
+		rendered.restoreMovingRenderStack(projectedTank(2000), new BlockPos(0, -1, 0));
+		TankItemStorageWrapper shared = new TankItemStorageWrapper(fullUpgradedTank(3));
+		LinkedStorageEndpointData endpoint = new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID());
+		rendered.getStorageWrapper().setLinkedStorage(shared);
+		rendered.getStorageWrapper().setLinkedStorageEndpoint(endpoint, LinkedStorageEndpointRole.PRIMARY);
+		// The first save consumes the render flag that is initially set on this target.
+		rendered.saveAdditional(TagValueOutput.createWithContext(ProblemReporter.DISCARDING, rendered.getLevel().registryAccess()));
+		TagValueOutput before = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, rendered.getLevel().registryAccess());
+		rendered.saveAdditional(before);
+		int capacity = rendered.getRenderCapacity();
+
+		assertDoesNotThrow(() -> rendered.restoreMovingRenderStack(invalid, null));
+
+		TagValueOutput after = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, rendered.getLevel().registryAccess());
+		rendered.saveAdditional(after);
+		assertEquals(before.buildResult(), after.buildResult());
+		assertEquals(capacity, rendered.getRenderCapacity());
+		assertEquals(Optional.of(endpoint), rendered.getStorageWrapper().getLinkedStorageEndpoint());
+		assertEquals(192000, shared.getTankFluidHandler().getFluidInTank(0).getAmount());
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidRenderStacks")
+	void getRenderBlockEntityDefersInvalidSnapshotsAndAppliesALaterValidSnapshot(ItemStack invalid) {
+		TankBlockEntity rendered = renderedTank();
+		rendered.restoreMovingRenderStack(projectedTank(1000), null);
+		RenderHolder holder = mock(RenderHolder.class, CALLS_REAL_METHODS);
+		doReturn(rendered).when(holder).retrieveRenderBlockEntity();
+		doReturn(invalid).when(holder).getSyncedStorageStack();
+		holder.requestRenderUpdate();
+
+		assertSame(rendered, assertDoesNotThrow(holder::getRenderBlockEntity));
+
+		assertTrue(holder.isRenderUpdatePending());
+		assertEquals(1000, rendered.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+		ItemStack valid = projectedTank(2000);
+		doReturn(valid).when(holder).getSyncedStorageStack();
+
+		assertSame(rendered, holder.getRenderBlockEntity());
+
+		assertFalse(holder.isRenderUpdatePending());
+		assertEquals(2000, rendered.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+		assertEquals(ModItems.STACK_UPGRADE_TIER_1.get(), rendered.getStorageWrapper().getUpgradeHandler().getStackInSlot(0).getItem());
+		assertEquals(Items.BUCKET, rendered.getStorageWrapper().getContainerInventory().getResource(1).getItem());
+		assertEquals(64000, rendered.getRenderCapacity());
+	}
+
+	private static Stream<ItemStack> invalidRenderStacks() {
+		return Stream.of(ItemStack.EMPTY, new ItemStack(Items.AIR), new ItemStack(ModBlocks.GOLD_TANK_ITEM.get(), 0), new ItemStack(Items.STONE),
+				new ItemStack(ModBlocks.CHEST_ITEM.get()));
+	}
+
+	public abstract static class RenderHolder extends StorageHolderBase {
+		private RenderHolder() {
+			super(false);
+		}
+
+		@Override
+		public abstract StorageBlockEntity retrieveRenderBlockEntity();
+
+		@Override
+		public abstract ItemStack getSyncedStorageStack();
+
+		void requestRenderUpdate() {
+			updateRenderAttributes = true;
+		}
+
+		boolean isRenderUpdatePending() {
+			return updateRenderAttributes;
+		}
 	}
 
 	@Test

@@ -300,6 +300,10 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 
 	protected void updateRenderBlockEntityAttributes(ItemStack storageItem, StorageBlockEntity renderBlockEntity) {
 		if (updateRenderAttributes) {
+			if (renderBlockEntity instanceof TankBlockEntity && (storageItem.isEmpty() || !(storageItem.getItem() instanceof TankBlockItem))) {
+				// Keep the update pending until a valid tank snapshot arrives.
+				return;
+			}
 			updateRenderAttributes = false;
 			if (renderBlockEntity instanceof TankBlockEntity tank) {
 				tank.restoreMovingRenderStack(storageItem, null);
