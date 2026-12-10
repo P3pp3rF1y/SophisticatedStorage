@@ -26,6 +26,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
+import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.ClientRecipeHelper;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.IRecipeViewerDisplayCatalog;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.IRecipeViewerDisplayContext;
 import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.common.RecipeViewerDisplayCatalog;
@@ -37,6 +42,7 @@ import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageSettingsScreen;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.TankScreen;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.compat.recipeviewers.common.StorageRecipeViewerDisplays;
+import net.p3pp3rf1y.sophisticatedstorage.crafting.GenericWoodStorageRecipe;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageBlockItem;
@@ -88,7 +94,8 @@ public class StorageReiClientPlugin implements REIClientPlugin {
 			return ret.stream().map(r -> new Rectangle(r.getX(), r.getY(), r.getWidth(), r.getHeight())).toList();
 		});
 
-		zones.register(TankScreen.class, screen -> {
+		zones.register(TankScreen.class, tankScreen -> {
+			StorageScreenBase<?> screen = tankScreen;
 			List<Rect2i> ret = new ArrayList<>();
 			screen.getUpgradeSlotsRectangle().ifPresent(ret::add);
 			ret.addAll(screen.getUpgradeSettingsControl().getTabRectangles());
@@ -179,6 +186,11 @@ public class StorageReiClientPlugin implements REIClientPlugin {
 		IRecipeViewerDisplayCatalog catalog = new RecipeViewerDisplayCatalog();
 		IRecipeViewerDisplayContext context = stack -> Optional.ofNullable(subtypeInterpreters.get(stack.getItem()));
 		StorageRecipeViewerDisplays.register(catalog, context);
+		// REI does not expose the wrapper's mixed-wood fallback alongside the per-wood displays.
+		ClientRecipeHelper
+				.transformAllRecipeHoldersOfType(RecipeType.CRAFTING, GenericWoodStorageRecipe.class,
+						(id, holder) -> new RecipeHolder<CraftingRecipe>(ClientRecipeHelper.recipeKey(id), holder.value().getCompose()))
+				.forEach(catalog::addCraftingRecipe);
 		return catalog;
 	}
 }
