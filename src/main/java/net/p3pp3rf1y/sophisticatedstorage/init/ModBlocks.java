@@ -73,7 +73,8 @@ public class ModBlocks {
 	public static final Supplier<TankBlockItem> IRON_TANK_ITEM = ITEMS.register("iron_tank", () -> new TankBlockItem(IRON_TANK.get()));
 	public static final Supplier<TankBlockItem> GOLD_TANK_ITEM = ITEMS.register("gold_tank", () -> new TankBlockItem(GOLD_TANK.get()));
 	public static final Supplier<TankBlockItem> DIAMOND_TANK_ITEM = ITEMS.register("diamond_tank", () -> new TankBlockItem(DIAMOND_TANK.get()));
-	public static final Supplier<TankBlockItem> NETHERITE_TANK_ITEM = ITEMS.register("netherite_tank", () -> new TankBlockItem(NETHERITE_TANK.get()));
+	public static final Supplier<TankBlockItem> NETHERITE_TANK_ITEM = ITEMS.register("netherite_tank",
+			() -> new TankBlockItem(NETHERITE_TANK.get(), new Properties().fireResistant()));
 	public static final Supplier<BarrelBlock> BARREL = BLOCKS.register(BARREL_REG_NAME,
 			() -> new BarrelBlock(Config.SERVER.woodBarrel.inventorySlotCount, Config.SERVER.woodBarrel.upgradeSlotCount, 0));
 	public static final Supplier<BarrelBlock> COPPER_BARREL = BLOCKS.register("copper_barrel",

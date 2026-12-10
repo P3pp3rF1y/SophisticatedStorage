@@ -68,7 +68,11 @@ public class TankBlockItem extends BlockItem {
 	private static final String TRANSLATION_NAME = "tank";
 	private static final String MODE_TRANSLATION_KEY = "mode";
 	public TankBlockItem(TankBlock block) {
-		super(block, new Properties().stacksTo(64));
+		this(block, new Properties());
+	}
+
+	public TankBlockItem(TankBlock block, Properties properties) {
+		super(block, properties.stacksTo(64));
 	}
 
 	public static void setNumberOfUpgradeSlots(ItemStack stack, int slots) {
