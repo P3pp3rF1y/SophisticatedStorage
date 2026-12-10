@@ -169,7 +169,6 @@ sourceSets.main.resources {
 
 sourceSets.main.java {
     exclude 'net/p3pp3rf1y/sophisticatedstorage/compat/chipped/**'
-    exclude 'net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/rei/**'
 }
 
 configurations {
