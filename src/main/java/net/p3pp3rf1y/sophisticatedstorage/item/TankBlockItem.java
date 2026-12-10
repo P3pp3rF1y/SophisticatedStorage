@@ -70,7 +70,11 @@ public class TankBlockItem extends BlockItem {
 		return Optional.ofNullable(tooltip.get());
 	}
 	public TankBlockItem(TankBlock block) {
-		super(block, new Properties().stacksTo(64));
+		this(block, new Properties());
+	}
+
+	public TankBlockItem(TankBlock block, Properties properties) {
+		super(block, properties.stacksTo(64));
 	}
 	@Override
 	public void initializeClient(Consumer<IClientItemExtensions> consumer) {

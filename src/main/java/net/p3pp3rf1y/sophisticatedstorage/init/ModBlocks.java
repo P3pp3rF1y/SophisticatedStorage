@@ -217,7 +217,8 @@ public class ModBlocks {
 	public static final RegistryObject<BlockItem> IRON_TANK_ITEM = ITEMS.register("iron_tank", () -> new TankBlockItem(IRON_TANK.get()));
 	public static final RegistryObject<BlockItem> GOLD_TANK_ITEM = ITEMS.register("gold_tank", () -> new TankBlockItem(GOLD_TANK.get()));
 	public static final RegistryObject<BlockItem> DIAMOND_TANK_ITEM = ITEMS.register("diamond_tank", () -> new TankBlockItem(DIAMOND_TANK.get()));
-	public static final RegistryObject<BlockItem> NETHERITE_TANK_ITEM = ITEMS.register("netherite_tank", () -> new TankBlockItem(NETHERITE_TANK.get()));
+	public static final RegistryObject<BlockItem> NETHERITE_TANK_ITEM = ITEMS.register("netherite_tank",
+			() -> new TankBlockItem(NETHERITE_TANK.get(), new Properties().fireResistant()));
 
 	private static final String SHULKER_BOX_REG_NAME = "shulker_box";
 	public static final RegistryObject<ShulkerBoxBlock> SHULKER_BOX = BLOCKS.register(SHULKER_BOX_REG_NAME,
