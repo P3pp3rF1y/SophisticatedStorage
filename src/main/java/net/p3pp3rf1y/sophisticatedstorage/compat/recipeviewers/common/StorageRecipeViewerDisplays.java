@@ -40,12 +40,11 @@ public class StorageRecipeViewerDisplays {
 
 	private static boolean isBaseStorageRecipe(RecipeHolder<CraftingRecipe> recipeHolder) {
 		CraftingRecipe recipe = recipeHolder.value();
-		ItemStack result = ClientRecipeHelper.getResultItem(recipe);
-		return recipeHolder.id().identifier().getNamespace().equals(SophisticatedStorage.MOD_ID) && result.getItem() instanceof StorageBlockItem
-				&& !(recipe instanceof StorageTierUpgradeRecipe) && !(recipe instanceof StorageTierUpgradeShapelessRecipe)
-				&& !(recipe instanceof DoubleChestTierUpgradeRecipe) && !(recipe instanceof DoubleChestTierUpgradeShapelessRecipe)
-				&& !(recipe instanceof ShulkerBoxFromChestRecipe) && !(recipe instanceof ShulkerBoxFromVanillaShapelessRecipe)
-				&& !(recipe instanceof GenericWoodStorageRecipe);
+		return recipeHolder.id().identifier().getNamespace().equals(SophisticatedStorage.MOD_ID) && !(recipe instanceof StorageTierUpgradeRecipe)
+				&& !(recipe instanceof StorageTierUpgradeShapelessRecipe) && !(recipe instanceof DoubleChestTierUpgradeRecipe)
+				&& !(recipe instanceof DoubleChestTierUpgradeShapelessRecipe) && !(recipe instanceof ShulkerBoxFromChestRecipe)
+				&& !(recipe instanceof ShulkerBoxFromVanillaShapelessRecipe) && !(recipe instanceof GenericWoodStorageRecipe)
+				&& ClientRecipeHelper.getResultItem(recipe).getItem() instanceof StorageBlockItem;
 	}
 
 	public static void registerDyeRecipes(IRecipeViewerDisplayCatalog catalog, IRecipeViewerDisplayContext context) {
