@@ -103,7 +103,7 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 		}
 	}
 
-	private static boolean shouldNonEmptyDropPacked(WoodStorageBlockEntity wbe) {
+	static boolean shouldNonEmptyDropPacked(WoodStorageBlockEntity wbe) {
 		if (!Config.COMMON.dropPacked.get()) {
 			return false;
 		}
