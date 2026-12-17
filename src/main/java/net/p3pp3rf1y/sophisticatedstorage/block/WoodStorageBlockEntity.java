@@ -90,7 +90,7 @@ public abstract class WoodStorageBlockEntity extends StorageBlockEntity {
 
 	@Override
 	public boolean shouldDropContents() {
-		return !isPacked() && super.shouldDropContents();
+		return !isPacked() && super.shouldDropContents() && !WoodStorageBlockBase.shouldNonEmptyDropPacked(this);
 	}
 
 	@Nullable
