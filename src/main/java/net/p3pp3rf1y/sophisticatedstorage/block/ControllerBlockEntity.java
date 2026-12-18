@@ -96,13 +96,14 @@ public class ControllerBlockEntity extends ControllerBlockEntityBase
 	public void toggleLock() {
 		Set<ILockable> unlockedStorages = new HashSet<>();
 		Set<ILockable> lockedStorages = new HashSet<>();
-		getStorageGroupAnchors().forEach(storagePosition -> WorldHelper.getLoadedBlockEntity(level, storagePosition, ILockable.class).ifPresent(lockable -> {
-			if (lockable.isLocked()) {
-				lockedStorages.add(lockable);
-			} else {
-				unlockedStorages.add(lockable);
-			}
-		}));
+		getLockableStorageGroupAnchors()
+				.forEach(storagePosition -> WorldHelper.getLoadedBlockEntity(level, storagePosition, ILockable.class).ifPresent(lockable -> {
+					if (lockable.isLocked()) {
+						lockedStorages.add(lockable);
+					} else {
+						unlockedStorages.add(lockable);
+					}
+				}));
 
 		if (unlockedStorages.isEmpty()) {
 			lockedStorages.forEach(ILockable::toggleLock);
@@ -125,15 +126,16 @@ public class ControllerBlockEntity extends ControllerBlockEntityBase
 	public void toggleLockVisibility() {
 		Set<ILockable> invisibleLockStorages = new HashSet<>();
 		Set<ILockable> visibleLockStorages = new HashSet<>();
-		getStorageGroupAnchors().forEach(storagePosition -> WorldHelper.getLoadedBlockEntity(level, storagePosition, ILockable.class).ifPresent(lockable -> {
-			if (lockable.isLocked()) {
-				if (lockable.shouldShowLock()) {
-					visibleLockStorages.add(lockable);
-				} else {
-					invisibleLockStorages.add(lockable);
-				}
-			}
-		}));
+		getLockableStorageGroupAnchors()
+				.forEach(storagePosition -> WorldHelper.getLoadedBlockEntity(level, storagePosition, ILockable.class).ifPresent(lockable -> {
+					if (lockable.isLocked()) {
+						if (lockable.shouldShowLock()) {
+							visibleLockStorages.add(lockable);
+						} else {
+							invisibleLockStorages.add(lockable);
+						}
+					}
+				}));
 
 		if (invisibleLockStorages.isEmpty()) {
 			visibleLockStorages.forEach(ILockable::toggleLockVisibility);
@@ -351,6 +353,10 @@ public class ControllerBlockEntity extends ControllerBlockEntityBase
 
 	private Set<BlockPos> getStorageGroupAnchors() {
 		return StoragePositionGroups.getGroups(level, getStorageBlockPositions()).keySet();
+	}
+
+	private Set<BlockPos> getLockableStorageGroupAnchors() {
+		return StoragePositionGroups.getGroups(level, getStoragePositions().stream().flatMap(pos -> getStorageMemberPositions(pos).stream()).toList()).keySet();
 	}
 
 	public Set<BlockPos> getStorageTierUpgradePositions() {
