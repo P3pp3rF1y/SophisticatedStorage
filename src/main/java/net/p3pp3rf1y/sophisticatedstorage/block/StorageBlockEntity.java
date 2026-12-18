@@ -921,7 +921,7 @@ public abstract class StorageBlockEntity extends BlockEntity
 		}
 	}
 
-	boolean isSecondaryLinkedStorageEndpoint(Level level) {
+	public boolean isSecondaryLinkedStorageEndpoint(Level level) {
 		return storageWrapper.getLinkedStorageEndpointRole().map(role -> role == LinkedStorageEndpointRole.SECONDARY)
 				.orElseGet(() -> linkedStorageEndpoint != null && level instanceof ServerLevel serverLevel && !LinkedStorageGroupsSavedData.get(serverLevel)
 						.manager().isPrimaryEndpoint(linkedStorageEndpoint.groupId(), linkedStorageEndpoint.endpointId()));

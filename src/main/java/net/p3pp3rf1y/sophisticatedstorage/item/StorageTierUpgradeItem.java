@@ -6,9 +6,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
@@ -47,6 +49,7 @@ import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import javax.annotation.Nullable;
 
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 @SuppressWarnings("PMD.UnnecessaryImport")
@@ -92,21 +95,52 @@ public class StorageTierUpgradeItem extends ItemBase {
 	}
 
 	public InteractionResult tryUpgradeStorage(ItemStack stack, Level level, BlockPos pos, BlockState state, @Nullable Player player) {
-		if (state.getBlock() instanceof TankBlock tankBlock) {
-			return tier.getTankUpgrade(tankBlock).map(target -> WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class)
-					.flatMap(TankBlockEntity::getPrimary).map(primary -> tryUpgradeTank(stack, primary, target, player)).orElse(InteractionResult.FAIL))
-					.orElse(InteractionResult.PASS);
-		}
-		return tier.getBlockUpgradeDefinition(state.getBlock()).map(def -> WorldHelper.getBlockEntity(level, pos, def.blockEntityClass())
-				.map(be -> tryUpgradeStorage(stack, pos, level, state, def, be, player)).orElse(InteractionResult.PASS)).orElse(InteractionResult.PASS);
+		return tryUpgradeStorage(stack, level, pos, state, player, stack.getHoverName(), message -> sendUpgradeFailures(player, List.of(message)));
 	}
 
-	private InteractionResult tryUpgradeTank(ItemStack stack, TankBlockEntity primary, TankBlock target, @Nullable Player player) {
+	public InteractionResult tryUpgradeStorage(ItemStack stack, Level level, BlockPos pos, BlockState state, @Nullable Player player, Component upgradeName,
+			Consumer<Component> failureHandler) {
+		if (state.getBlock() instanceof TankBlock tankBlock) {
+			return tier.getTankUpgrade(tankBlock)
+					.map(target -> WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).flatMap(TankBlockEntity::getPrimary)
+							.map(primary -> tryUpgradeTank(stack, primary, target, player, upgradeName, failureHandler)).orElse(InteractionResult.FAIL))
+					.orElse(InteractionResult.PASS);
+		}
+		return tier.getBlockUpgradeDefinition(state.getBlock())
+				.map(def -> WorldHelper.getBlockEntity(level, pos, def.blockEntityClass())
+						.map(be -> tryUpgradeStorage(stack, pos, level, state, def, be, player, upgradeName, failureHandler)).orElse(InteractionResult.PASS))
+				.orElse(InteractionResult.PASS);
+	}
+
+	public static void sendUpgradeFailures(@Nullable Player player, Collection<Component> failures) {
+		if (player == null || failures.isEmpty()) {
+			return;
+		}
+		Iterator<Component> iterator = failures.iterator();
+		MutableComponent message = iterator.next().copy();
+		while (iterator.hasNext()) {
+			message.append("; ").append(iterator.next());
+		}
+		if (player instanceof ServerPlayer serverPlayer) {
+			serverPlayer.connection.send(new ClientboundSoundPacket(SoundEvents.NOTE_BLOCK_BASS, player.getSoundSource(), player.getX(), player.getY(),
+					player.getZ(), 1, 0.7F, player.getRandom().nextLong()));
+		}
+		player.displayClientMessage(message, true);
+	}
+
+	private InteractionResult tryUpgradeTank(ItemStack stack, TankBlockEntity primary, TankBlock target, @Nullable Player player, Component upgradeName,
+			Consumer<Component> failureHandler) {
+		if (primary.isPacked()) {
+			failureHandler.accept(StorageTranslationHelper.INSTANCE.translStatusMessage("tier_upgrade_packed_storage"));
+			return InteractionResult.FAIL;
+		}
+		if (primary.isSecondaryLinkedStorageEndpoint(primary.getLevel())) {
+			failureHandler.accept(StorageTranslationHelper.INSTANCE.translStatusMessage("tier_upgrade_main_linked_storage_only"));
+			return InteractionResult.FAIL;
+		}
 		if (stack.getCount() < primary.getHeight()) {
-			if (player != null) {
-				player.displayClientMessage(Component.translatable(StorageTranslationHelper.INSTANCE.translGui("status.too_low_tier_upgrade_count"),
-						primary.getHeight(), stack.getHoverName()), true);
-			}
+			failureHandler.accept(
+					Component.translatable(StorageTranslationHelper.INSTANCE.translGui("status.too_low_tier_upgrade_count"), primary.getHeight(), upgradeName));
 			return InteractionResult.FAIL;
 		}
 		if (!primary.changeTier(target)) {
@@ -119,18 +153,17 @@ public class StorageTierUpgradeItem extends ItemBase {
 	}
 
 	private <B extends BlockEntity> InteractionResult tryUpgradeStorage(ItemStack stack, BlockPos pos, Level level, BlockState state,
-			TierUpgradeDefinition<B> def, BlockEntity blockEntity, @Nullable Player player) {
+			TierUpgradeDefinition<B> def, BlockEntity blockEntity, @Nullable Player player, Component upgradeName, Consumer<Component> failureHandler) {
 		B be = def.blockEntityClass().cast(blockEntity);
 		if (level instanceof ServerLevel serverLevel && be instanceof StorageBlockEntity storageBlockEntity
 				&& !getTierUpgradePermissionStorage(storageBlockEntity).canUpgradeStorageTier(serverLevel)) {
-			if (player != null) {
-				player.playNotifySound(SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 1, 0.7F);
-				player.displayClientMessage(StorageTranslationHelper.INSTANCE.translStatusMessage("tier_upgrade_main_linked_storage_only"), true);
-			}
+			failureHandler.accept(StorageTranslationHelper.INSTANCE.translStatusMessage("tier_upgrade_main_linked_storage_only"));
 			return InteractionResult.FAIL;
 		}
 		if (def.isUpgradingBlocked().test(be)) {
-			return InteractionResult.PASS;
+			failureHandler.accept(StorageTranslationHelper.INSTANCE.translStatusMessage(
+					be instanceof WoodStorageBlockEntity woodStorage && woodStorage.isPacked() ? "tier_upgrade_packed_storage" : "tier_upgrade_open_storage"));
+			return InteractionResult.FAIL;
 		}
 
 		if (player == null) {
@@ -139,8 +172,16 @@ public class StorageTierUpgradeItem extends ItemBase {
 
 		int countRequired = def.getCountRequired(state);
 		if (countRequired > stack.getCount()) {
-			player.displayClientMessage(Component.translatable(StorageTranslationHelper.INSTANCE.translGui("status.too_low_tier_upgrade_count"), countRequired,
-					stack.getHoverName()), true);
+			failureHandler.accept(
+					Component.translatable(StorageTranslationHelper.INSTANCE.translGui("status.too_low_tier_upgrade_count"), countRequired, upgradeName));
+			return InteractionResult.FAIL;
+		}
+
+		if (be instanceof RandomizableContainerBlockEntity vanillaStorage && !vanillaStorage.canOpen(player)) {
+			// A lock denial already plays a private sound and shows an overlay; only the spectator loot-table denial is silent.
+			if (player.isSpectator()) {
+				failureHandler.accept(StorageTranslationHelper.INSTANCE.translStatusMessage("tier_upgrade_access_denied"));
+			}
 			return InteractionResult.FAIL;
 		}
 
@@ -313,7 +354,7 @@ public class StorageTierUpgradeItem extends ItemBase {
 
 		@Override
 		boolean upgradeStorage(@Nullable Player player, BlockPos pos, Level level, BlockState state, B be) {
-			if (player == null || !be.canOpen(player)) {
+			if (player == null) {
 				return false;
 			}
 			BlockState otherState;

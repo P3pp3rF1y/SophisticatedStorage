@@ -212,7 +212,7 @@ class TankCreativeDropsTest {
 					return endpoint;
 				}
 				@Override
-				boolean isSecondaryLinkedStorageEndpoint(Level tankLevel) {
+				public boolean isSecondaryLinkedStorageEndpoint(Level tankLevel) {
 					return false;
 				}
 			};
