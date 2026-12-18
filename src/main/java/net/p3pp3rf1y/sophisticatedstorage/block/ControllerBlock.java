@@ -34,7 +34,9 @@ import net.p3pp3rf1y.sophisticatedstorage.item.StorageTierUpgradeItem;
 
 import javax.annotation.Nullable;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ControllerBlock extends BlockBase implements ISneakItemInteractionBlock, EntityBlock {
@@ -109,13 +111,18 @@ public class ControllerBlock extends BlockBase implements ISneakItemInteractionB
 
 		WorldHelper.getBlockEntity(level, pos, ControllerBlockEntity.class).ifPresent(controller -> {
 			AtomicBoolean appliedUpgrade = new AtomicBoolean(false);
+			boolean isTierUpgrade = stack.getItem() instanceof StorageTierUpgradeItem;
 			if (stack.getItem() instanceof StorageTierUpgradeItem storageTierUpgradeItem) {
+				Component upgradeName = stack.getHoverName();
+				Set<Component> failures = new LinkedHashSet<>();
 				controller.getStorageTierUpgradePositions()
 						.forEach(storagePos -> WorldHelper.getBlockEntity(level, storagePos, StorageBlockEntity.class).ifPresent(be -> {
-							if (storageTierUpgradeItem.tryUpgradeStorage(stack, level, storagePos, be.getBlockState(), player) == InteractionResult.SUCCESS) {
+							if (storageTierUpgradeItem.tryUpgradeStorage(stack, level, storagePos, be.getBlockState(), player, upgradeName,
+									failures::add) == InteractionResult.SUCCESS) {
 								appliedUpgrade.set(true);
 							}
 						}));
+				StorageTierUpgradeItem.sendUpgradeFailures(player, failures);
 			} else {
 				controller.getStoragePositions().forEach(storagePos -> WorldHelper.getBlockEntity(level, storagePos, StorageBlockEntity.class).ifPresent(be -> {
 					if (be.getBlockState().getBlock() instanceof StorageBlockBase storageblock) {
@@ -126,7 +133,7 @@ public class ControllerBlock extends BlockBase implements ISneakItemInteractionB
 				}));
 			}
 
-			if (!appliedUpgrade.get() && !(stack.getItem() instanceof StorageTierUpgradeItem)) {
+			if (!appliedUpgrade.get() && !isTierUpgrade) {
 				controller.depositPlayerItems(player, hand);
 			}
 		});
