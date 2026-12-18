@@ -9,9 +9,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
@@ -106,7 +106,7 @@ class TankMergeTest {
 			ServerLevel level = (ServerLevel) primary.getLevel();
 			BlockPos clickedPos = BlockPos.ZERO.above(height - 1);
 			ItemStack upgrades = new ItemStack(ModItems.GOLD_TO_DIAMOND_TIER_UPGRADE.get(), height - 1);
-			ServerPlayer player = mock(ServerPlayer.class);
+			Player player = mock(Player.class);
 			InteractionResult result = ((StorageTierUpgradeItem) upgrades.getItem()).tryUpgradeStorage(upgrades, level, clickedPos, primary.getBlockState(),
 					player);
 			assertEquals(InteractionResult.FAIL, result);
