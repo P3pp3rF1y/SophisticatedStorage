@@ -61,13 +61,21 @@ public abstract class MovingStorageWrapper implements IStorageWrapper {
 	private final RenderDataHandler renderDataHandler;
 	private boolean renderDataValidationPending = true;
 	private final Supplier<IStorageSavedData> getStorageData;
+	@Nullable
+	private final ContainerContents previewContents;
 
 	private final Map<Class<? extends IUpgradeWrapper>, Consumer<? extends IUpgradeWrapper>> upgradeDefaultsHandlers = new HashMap<>();
 	private final Predicate<ItemStack> isUpgradeRunnable;
 
 	private MovingStorageWrapper(ItemStack storageStack, Runnable onContentsChanged, Runnable onStackChanged, Supplier<IStorageSavedData> getStorageData,
 			Predicate<ItemStack> isUpgradeRunnable) {
+		this(storageStack, onContentsChanged, onStackChanged, getStorageData, isUpgradeRunnable, null);
+	}
+
+	private MovingStorageWrapper(ItemStack storageStack, Runnable onContentsChanged, Runnable onStackChanged, Supplier<IStorageSavedData> getStorageData,
+			Predicate<ItemStack> isUpgradeRunnable, @Nullable ContainerContents previewContents) {
 		this.storageStack = storageStack;
+		this.previewContents = previewContents;
 		contentsChangeHandler = onContentsChanged;
 		stackChangeHandler = onStackChanged;
 		renderDataHandler = new MovingStorageRenderDataHandler(storageStack);
@@ -105,6 +113,25 @@ public abstract class MovingStorageWrapper implements IStorageWrapper {
 		}
 
 		return movingStorageWrapper;
+	}
+
+	public static MovingStorageWrapper fromStackForPreview(ItemStack stack, Supplier<IStorageSavedData> getStorageData, BooleanSupplier isLocked) {
+		ItemStack previewStack = stack.copy();
+		ContainerContents contents = Optional.ofNullable(getContentsUuid(stack)).map(uuid -> getStorageData.get().getContents(uuid).copy())
+				.orElseGet(ContainerContents::new);
+		return new MovingStorageWrapper(previewStack, () -> {
+		}, () -> {
+		}, getStorageData, upgrade -> true, contents) {
+			@Override
+			public boolean isLocked() {
+				return isLocked.getAsBoolean();
+			}
+
+			@Override
+			public void setLocked(boolean locked) {
+				// Preview state must not update the carried storage.
+			}
+		};
 	}
 
 	@Override
@@ -208,7 +235,7 @@ public abstract class MovingStorageWrapper implements IStorageWrapper {
 	@Override
 	public SettingsHandler getSettingsHandler() {
 		if (settingsHandler == null) {
-			if (getContentsUuid().isPresent()) {
+			if (previewContents != null || getContentsUuid().isPresent()) {
 				settingsHandler = new StorageSettingsHandler(getContents().settings(), contentsChangeHandler, this::getInventoryHandler,
 						() -> renderDataHandler) {
 					@Override
@@ -301,6 +328,9 @@ public abstract class MovingStorageWrapper implements IStorageWrapper {
 	}
 
 	private ContainerContents getContents() {
+		if (previewContents != null) {
+			return previewContents;
+		}
 		UUID storageId = getContentsUuid().orElseGet(this::getNewUuid);
 		IStorageSavedData storageData = getStorageData.get();
 		return storageData.getContents(storageId);
@@ -413,7 +443,11 @@ public abstract class MovingStorageWrapper implements IStorageWrapper {
 	}
 
 	public void setContentsUuid(UUID contentsUuid) {
+		boolean changed = !contentsUuid.equals(storageStack.get(ModCoreDataComponents.STORAGE_UUID));
 		storageStack.set(ModCoreDataComponents.STORAGE_UUID, contentsUuid);
+		if (changed) {
+			stackChangeHandler.run();
+		}
 		onContentsUpdated();
 	}
 
