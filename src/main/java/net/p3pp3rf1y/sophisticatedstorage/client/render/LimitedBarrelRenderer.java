@@ -189,7 +189,7 @@ public class LimitedBarrelRenderer extends BarrelRendererBase<LimitedBarrelBlock
 		RenderType renderType = translucentRender ? RenderTypes.entityTranslucent(sprite.atlasLocation()) : RenderTypes.entityCutout(sprite.atlasLocation());
 
 		submitNodeCollector.submitCustomGeometry(poseStack, renderType, (pose, vertexConsumer) -> {
-			Vector3f normal = new Vector3f(0, 1, 0);
+			Vector3f normal = new Vector3f(0, 0, -1);
 			pose.normal().transform(normal);
 			float minU = large ? 0 : 3 / 128F;
 			float maxV = large ? 68 / 128F : 28 / 128F;
