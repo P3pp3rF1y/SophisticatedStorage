@@ -5,8 +5,9 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import net.p3pp3rf1y.sophisticatedcore.client.render.ClientStorageContentsTooltipBase;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
+import net.p3pp3rf1y.sophisticatedcore.inventory.StorageWrapperRepository;
+import net.p3pp3rf1y.sophisticatedcore.util.NoopStorageWrapper;
 import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 import net.p3pp3rf1y.sophisticatedstorage.block.ItemContentsStorage;
 
@@ -23,7 +24,8 @@ public record StorageContentsPayload(UUID shulkerBoxUuid, ContainerContents cont
 	}
 
 	public static void handlePayload(StorageContentsPayload payload, IPayloadContext context) {
-		ItemContentsStorage.get().setContents(payload.shulkerBoxUuid, payload.contents);
-		ClientStorageContentsTooltipBase.refreshContents();
+		if (ItemContentsStorage.get().setContentsIfChanged(payload.shulkerBoxUuid, payload.contents)) {
+			StorageWrapperRepository.invalidateStorageWrapperContents(payload.shulkerBoxUuid, NoopStorageWrapper.INSTANCE);
+		}
 	}
 }

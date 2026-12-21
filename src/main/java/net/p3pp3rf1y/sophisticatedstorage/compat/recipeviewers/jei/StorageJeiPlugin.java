@@ -144,7 +144,7 @@ public class StorageJeiPlugin implements IModPlugin {
 	private static boolean needsComponentSensitiveCraftingDisplay(ItemStack stack) {
 		return stack.getItem() instanceof StorageBlockItem
 				&& (StorageBlockItem.getMainColorFromComponentHolder(stack).isPresent() || StorageBlockItem.getAccentColorFromComponentHolder(stack).isPresent()
-						|| WoodStorageBlockItem.getWoodType(stack).isPresent() || ChestBlockItem.isDoubleChest(stack) || BarrelBlockItem.isFlatTop(stack));
+						|| WoodStorageBlockItem.getWoodTypeName(stack).isPresent() || ChestBlockItem.isDoubleChest(stack) || BarrelBlockItem.isFlatTop(stack));
 	}
 
 	private IRecipeViewerDisplayCatalog getCatalog() {

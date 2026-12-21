@@ -328,9 +328,9 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 						tintableBlockItem.getAccentColor(storageItem).orElse(-1));
 			}
 			if (renderBlockEntity instanceof WoodStorageBlockEntity woodStorage) {
-				WoodStorageBlockItem.getWoodType(storageItem).ifPresent(woodType -> {
-					if (woodStorage.getWoodType() != WoodStorageBlockItem.getWoodType(storageItem)) {
-						woodStorage.setWoodType(woodType);
+				WoodStorageBlockItem.getWoodTypeName(storageItem).ifPresent(woodTypeName -> {
+					if (woodStorage.getWoodTypeName().filter(woodTypeName::equals).isEmpty()) {
+						woodStorage.setWoodTypeName(woodTypeName);
 					}
 				});
 				boolean isPacked = isPacked();

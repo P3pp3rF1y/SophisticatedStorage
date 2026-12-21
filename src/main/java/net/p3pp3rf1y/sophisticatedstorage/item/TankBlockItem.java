@@ -23,14 +23,15 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
@@ -144,7 +145,7 @@ public class TankBlockItem extends BlockItem {
 			FluidResource contents = handler.getResource(0);
 			if (target != null) {
 				ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(target, handler, resource -> contents.isEmpty() || contents.equals(resource),
-						FluidType.BUCKET_VOLUME, null);
+						FluidInstance.BUCKET_VOLUME, null);
 				if (moved != null) {
 					FluidUtil.triggerSoundAndGameEvent(moved.resource(), level, net.minecraft.world.phys.Vec3.atCenterOf(pos), player, true);
 				}
@@ -153,21 +154,21 @@ public class TankBlockItem extends BlockItem {
 			return !FluidUtil.tryPickupFluid(handler, player, level, pos, hit.getDirection(), null).isEmpty();
 		}
 		if (target != null) {
-			ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(handler, target, resource -> true, FluidType.BUCKET_VOLUME, null);
+			ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(handler, target, resource -> true, FluidInstance.BUCKET_VOLUME, null);
 			if (moved != null) {
 				FluidUtil.triggerSoundAndGameEvent(moved.resource(), level, net.minecraft.world.phys.Vec3.atCenterOf(pos), player, false);
 			}
 			return moved != null && moved.amount() > 0;
 		}
 		FluidResource fluid = handler.getResource(0);
-		if (fluid.isEmpty() || handler.getAmountAsLong(0) < FluidType.BUCKET_VOLUME) {
+		if (fluid.isEmpty() || handler.getAmountAsLong(0) < FluidInstance.BUCKET_VOLUME) {
 			return false;
 		}
 		BlockState state = level.getBlockState(pos);
-		BlockPos destination = state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlockContainer container
-				&& container.canPlaceLiquid(player, level, pos, state, fluid.getFluid()) ? pos : pos.relative(hit.getDirection());
+		BlockPos destination = state.getBlock() instanceof LiquidBlockContainer container
+				&& container.canPlaceLiquid(player, level, pos, state, fluid.getFluid().defaultFluidState()) ? pos : pos.relative(hit.getDirection());
 		return level.mayInteract(player, destination)
-				&& FluidUtil.tryPlaceFluid(handler, player, level, destination, true, null).getAmount() == FluidType.BUCKET_VOLUME;
+				&& FluidUtil.tryPlaceFluid(handler, player, level, destination, true, null).getAmount() == FluidInstance.BUCKET_VOLUME;
 	}
 	@Override
 	public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {

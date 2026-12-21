@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
 
@@ -205,6 +206,45 @@ class MovingTankContentsTest {
 
 		assertTrue(ItemStack.isSameItemSameComponents(original, intact));
 		assertNotSame(original, intact);
+	}
+
+	@ParameterizedTest
+	@EnumSource(TankFluidTagFixture.Mode.class)
+	void sliceRespectsFluidHolderTagsWithoutMovingTheBottomOwnersComponents(TankFluidTagFixture.Mode mode) throws ReflectiveOperationException {
+		try (TankFluidTagFixture ignored = TankFluidTagFixture.withTags(Fluids.WATER, mode)) {
+			ItemStack original = upgradedTank(3);
+			FluidStack contents = new FluidStack(Fluids.WATER, 20000);
+			Component name = Component.literal("Distinct fluid");
+			contents.set(DataComponents.CUSTOM_NAME, name);
+			original.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(contents));
+			LinkedStorageEndpointData endpoint = new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID());
+			original.set(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT, endpoint);
+			original.set(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT, true);
+			ItemStack unchanged = original.copy();
+
+			ItemStack bottom = MovingTankContents.slice(original, 0, 1);
+			ItemStack top = MovingTankContents.slice(original, 2, 1);
+
+			boolean lighterThanAir = mode == TankFluidTagFixture.Mode.LIGHTER_THAN_AIR;
+			assertEquals(lighterThanAir ? 0 : 20000, amount(bottom));
+			assertEquals(lighterThanAir ? 20000 : 0, amount(top));
+			assertEquals(name, (lighterThanAir ? top : bottom).get(ModCoreDataComponents.FLUID_CONTENTS).copy().get(DataComponents.CUSTOM_NAME));
+			ItemStack localBottom = bottom.copy();
+			localBottom.remove(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
+			localBottom.remove(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT);
+			assertEquals(64000, new TankItemStorageWrapper(localBottom).getCapacity());
+			assertEquals(32000, new TankItemStorageWrapper(top).getCapacity());
+			assertEquals(original.get(ModDataComponents.TANK_UPGRADES), bottom.get(ModDataComponents.TANK_UPGRADES));
+			assertEquals(original.get(ModDataComponents.TANK_CONTAINERS), bottom.get(ModDataComponents.TANK_CONTAINERS));
+			assertEquals(original.get(ModCoreDataComponents.STORAGE_UUID), bottom.get(ModCoreDataComponents.STORAGE_UUID));
+			assertNotEquals(original.get(ModCoreDataComponents.STORAGE_UUID), top.get(ModCoreDataComponents.STORAGE_UUID));
+			assertEquals(endpoint, bottom.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT));
+			assertTrue(bottom.getOrDefault(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT, false));
+			assertFalse(top.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT));
+			assertFalse(top.has(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT));
+			assertFalse(top.has(ModDataComponents.TANK_UPGRADES));
+			assertTrue(ItemStack.isSameItemSameComponents(unchanged, original));
+		}
 	}
 
 	@Test

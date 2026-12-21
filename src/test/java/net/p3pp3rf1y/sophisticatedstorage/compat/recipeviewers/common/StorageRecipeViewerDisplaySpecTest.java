@@ -16,6 +16,7 @@ import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.CloseableResourceManager;
 import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -371,8 +372,8 @@ class StorageRecipeViewerDisplaySpecTest {
 				.filter(spec -> spec.sourceStacks().stream().anyMatch(stack -> stack.is(ModBlocks.IRON_BARREL_ITEM.get()))).findFirst().orElseThrow();
 		ItemStack redIronBarrel = new ItemStack(ModBlocks.IRON_BARREL_ITEM.get());
 		if (ModBlocks.IRON_BARREL_ITEM.get() instanceof StorageBlockItem storageBlockItem) {
-			storageBlockItem.setMainColor(redIronBarrel, DyeColor.RED.getTextureDiffuseColor());
-			storageBlockItem.setAccentColor(redIronBarrel, DyeColor.RED.getTextureDiffuseColor());
+			storageBlockItem.setMainColor(redIronBarrel, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.RED));
+			storageBlockItem.setAccentColor(redIronBarrel, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.RED));
 		}
 
 		List<RecipeHolder<GroupedCraftingRecipe>> focusedRecipes = ironBarrelDyeSpec.getRecipesFor(redIronBarrel);

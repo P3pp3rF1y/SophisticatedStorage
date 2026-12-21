@@ -5,6 +5,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.p3pp3rf1y.sophisticatedstorage.block.IAdditionalDropDataBlock;
@@ -18,6 +19,11 @@ public class CopyStorageDataFunction implements LootItemFunction {
 	public static final MapCodec<CopyStorageDataFunction> CODEC = MapCodec.unit(INSTANCE).stable();
 
 	private CopyStorageDataFunction() {
+	}
+
+	@Override
+	public void validate(ValidationContext context) {
+		// Both loot parameters are optional.
 	}
 
 	@Override

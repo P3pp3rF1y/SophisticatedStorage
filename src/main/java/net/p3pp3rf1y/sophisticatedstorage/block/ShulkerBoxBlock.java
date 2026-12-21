@@ -10,9 +10,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.stats.Stats;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -45,6 +46,7 @@ import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 import net.p3pp3rf1y.sophisticatedcore.controller.IControllerBoundable;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
@@ -89,7 +91,7 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
 		};
 		return properties.strength(2.0F, explosionResistance).forceSolidOn().dynamicShape().noOcclusion().isSuffocating(statePredicate)
 				.isViewBlocking((state, blockGetter, pos, nearPlaneBox) -> statePredicate.test(state, blockGetter, pos)).pushReaction(PushReaction.POPPED)
-				.mapColor(DyeColor.PURPLE);
+				.mapColor(MapColor.COLOR_PURPLE);
 	}
 
 	@Override
@@ -134,10 +136,9 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
 		}
 
 		player.awardStat(Stats.CUSTOM.get(Stats.OPEN_SHULKER_BOX));
-		player.openMenu(
-				new SimpleMenuProvider((w, p, pl) -> new StorageContainerMenu(w, pl, pos),
-						WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty())),
-				buffer -> StorageContainerMenu.writeMenuData(buffer, player, pos));
+		player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> new StorageContainerMenu(w, pl, pos),
+				WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty()),
+				buffer -> StorageContainerMenu.writeMenuData(buffer, player, pos)));
 		if (player.level() instanceof ServerLevel serverLevel) {
 			PiglinAi.angerNearbyPiglins(serverLevel, player, true);
 		}
@@ -215,8 +216,8 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
 			}
 			ItemStack storageStack = new ItemStack(this);
 			if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
-				tintableBlockItem.setMainColor(storageStack, DyeColor.YELLOW.getTextureDiffuseColor());
-				tintableBlockItem.setAccentColor(storageStack, DyeColor.LIME.getTextureDiffuseColor());
+				tintableBlockItem.setMainColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.YELLOW));
+				tintableBlockItem.setAccentColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.LIME));
 			}
 			itemConsumer.accept(storageStack);
 		}
@@ -225,8 +226,8 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
 	public ItemStack getTintedStack(DyeColor color) {
 		ItemStack storageStack = new ItemStack(this);
 		if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
-			tintableBlockItem.setMainColor(storageStack, color.getTextureDiffuseColor());
-			tintableBlockItem.setAccentColor(storageStack, color.getTextureDiffuseColor());
+			tintableBlockItem.setMainColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
+			tintableBlockItem.setAccentColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
 		}
 		return storageStack;
 	}

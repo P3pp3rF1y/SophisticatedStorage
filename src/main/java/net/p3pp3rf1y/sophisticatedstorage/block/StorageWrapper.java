@@ -1,7 +1,6 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.UUIDUtil;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
@@ -323,9 +322,7 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	}
 
 	private void loadRenderData(ValueInput in) {
-		renderData = in.read(RENDER_DATA, RenderData.CODEC).or(() -> in.read("renderInfo", RenderData.CODEC)) // TODO remove legacy deserialization likely after
-				// major 1.22 release
-				.orElse(RenderData.EMPTY.copy());
+		renderData = in.read(RENDER_DATA, RenderData.CODEC).orElse(RenderData.EMPTY.copy());
 		renderDataHandler.reloadFrom(renderData);
 		renderDataValidationPending = true;
 	}
@@ -371,13 +368,7 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	}
 
 	private Optional<ContainerContents> readContainerContents(ValueInput in) {
-		return in.read(CONTENTS, ContainerContents.CODEC).map(contents -> {
-			in.read(SETTINGS, CompoundTag.CODEC).ifPresent(settingsTag -> { // TODO remove legacy deserialization likely after major 1.22 release
-				CompoundTag settingsNbt = in.read(SETTINGS, CompoundTag.CODEC).orElse(new CompoundTag());
-				contents.settings().reloadFrom(ContainerContents.LegacyDeserialization.deserializeSettingsData(settingsNbt));
-			});
-			return contents;
-		});
+		return in.read(CONTENTS, ContainerContents.CODEC);
 	}
 
 	@Override

@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.fluid.FluidTintSource;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.p3pp3rf1y.sophisticatedstorage.block.TankBlock;
 import net.p3pp3rf1y.sophisticatedstorage.block.TankBlockEntity;
@@ -130,7 +131,7 @@ public class TankRenderer extends StorageRenderer<TankBlockEntity, TankRenderer.
 		int color = model.tintSource() instanceof FluidTintSource tint
 				? tint.colorAsStack(fluid)
 				: model.tintSource() != null ? model.tintSource().color(fluidState.createLegacyBlock()) : -1;
-		int fluidLight = light & ~0xF0 | Math.max((light >> 4) & 15, fluid.getFluidType().getLightLevel(fluid)) << 4;
+		int fluidLight = light & ~0xF0 | Math.max((light >> 4) & 15, fluid.getFluid().getLightEmission()) << 4;
 		float min = 2.51F / 16;
 		float max = 1 - min;
 		float floor = 2F / 16;
@@ -138,7 +139,7 @@ public class TankRenderer extends StorageRenderer<TankBlockEntity, TankRenderer.
 		int availablePixels = height * 16 - 4;
 		int filledPixels = (int) Math.min(availablePixels, ((long) fluid.getAmount() * availablePixels + capacity - 1) / capacity);
 		float filled = filledPixels / 16F;
-		boolean gas = fluid.getFluidType().isLighterThanAir();
+		boolean gas = fluid.typeHolder().is(Tags.Fluids.LIGHTER_THAN_AIR);
 		float bottom = Math.max(floor + .01F / 16, gas ? ceiling - filled : floor);
 		float top = Math.min(ceiling - .01F / 16, gas ? ceiling : floor + filled);
 		float u0 = sprite.getU(min);

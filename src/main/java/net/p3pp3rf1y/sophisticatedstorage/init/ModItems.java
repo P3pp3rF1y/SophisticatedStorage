@@ -90,10 +90,10 @@ public class ModItems {
 	}
 
 	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SophisticatedStorage.MOD_ID);
-	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB.identifier(),
+	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
 			SophisticatedStorage.MOD_ID);
-	public static final DeferredRegister<MapCodec<? extends LootItemFunction>> LOOT_FUNCTION_TYPES = DeferredRegister
-			.create(Registries.LOOT_FUNCTION_TYPE.identifier(), SophisticatedStorage.MOD_ID);
+	public static final DeferredRegister<MapCodec<? extends LootItemFunction>> LOOT_FUNCTION_TYPES = DeferredRegister.create(Registries.LOOT_FUNCTION_TYPE,
+			SophisticatedStorage.MOD_ID);
 	private static final DeferredRegister<MapCodec<? extends ICondition>> CONDITION_CODECS = DeferredRegister.create(NeoForgeRegistries.Keys.CONDITION_CODECS,
 			SophisticatedStorage.MOD_ID);
 	public static final Identifier STORAGE_UPGRADE_TAG_NAME = Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "upgrade");

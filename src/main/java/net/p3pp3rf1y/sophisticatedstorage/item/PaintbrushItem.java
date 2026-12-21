@@ -252,7 +252,7 @@ public class PaintbrushItem extends ItemBase {
 			if (hasBarrelMaterials(paintbrush) && context.getPlayer() != null && context.getPlayer().isCrouching()) {
 				if (!level.isClientSide()) {
 					paintSimpleMaterialHolder(context.getPlayer(), paintbrush, controllerBe, Vec3.atCenterOf(context.getClickedPos()), context.getClickedFace(),
-							level.getBlockState(context.getClickedPos()).getSoundType(level, context.getClickedPos(), context.getPlayer()).getPlaceSound());
+							getPlaceSound(level, context.getClickedPos(), context.getPlayer()));
 				}
 			} else if (!level.isClientSide()) {
 				paintConnectedStorages(context.getPlayer(), level, paintbrush, controllerBe);
@@ -261,8 +261,7 @@ public class PaintbrushItem extends ItemBase {
 		} else if (hasBarrelMaterials(paintbrush) && be instanceof ISimpleMaterialHolder simpleMaterialHolder) {
 			if (!level.isClientSide()) {
 				paintSimpleMaterialHolder(context.getPlayer(), paintbrush, simpleMaterialHolder, Vec3.atCenterOf(context.getClickedPos()),
-						context.getClickedFace(),
-						level.getBlockState(context.getClickedPos()).getSoundType(level, context.getClickedPos(), context.getPlayer()).getPlaceSound());
+						context.getClickedFace(), getPlaceSound(level, context.getClickedPos(), context.getPlayer()));
 			}
 			return InteractionResult.SUCCESS;
 		} else if (be instanceof StorageBlockEntity storageBe) {
@@ -275,8 +274,12 @@ public class PaintbrushItem extends ItemBase {
 		return InteractionResult.PASS;
 	}
 
+	private static @Nullable SoundEvent getPlaceSound(Level level, BlockPos pos, @Nullable Player player) {
+		return level.getBlockState(pos).getSounds(level, pos, player).placeSound().map(sound -> sound.value()).orElse(null);
+	}
+
 	private static void paintSimpleMaterialHolder(@Nullable Player player, ItemStack paintbrush, ISimpleMaterialHolder simpleMaterialHolder,
-			Vec3 successEffectPos, Direction effectOffsetDirection, SoundEvent placeSound) {
+			Vec3 successEffectPos, Direction effectOffsetDirection, @Nullable SoundEvent placeSound) {
 		if (player == null) {
 			return;
 		}
@@ -313,19 +316,19 @@ public class PaintbrushItem extends ItemBase {
 		BlockState state = storageBe.getBlockState();
 		Direction effectOffsetDirection = state.getBlock() instanceof StorageBlockBase storageBlock ? storageBlock.getFacing(state) : Direction.UP;
 		if (paint(player, paintbrush, soundVolume, materialHolder, tintable, Vec3.atCenterOf(storageBe.getBlockPos()), effectOffsetDirection,
-				state.getSoundType(player.level(), storageBe.getBlockPos(), null).getPlaceSound())) {
+				getPlaceSound(player.level(), storageBe.getBlockPos(), null))) {
 			renderUpdateBe.setUpdateBlockRender();
 			WorldHelper.notifyBlockUpdate(renderUpdateBe);
 		}
 	}
 
 	public static boolean paint(Player player, ItemStack paintbrush, @Nullable IMaterialHolder materialHolder, ITintable tintable, Vec3 successEffectPos,
-			Direction effectOffsetDirection, SoundEvent placeSound) {
+			Direction effectOffsetDirection, @Nullable SoundEvent placeSound) {
 		return paint(player, paintbrush, 1f, materialHolder, tintable, successEffectPos, effectOffsetDirection, placeSound);
 	}
 
 	public static boolean paint(Player player, ItemStack paintbrush, float soundVolume, @Nullable IMaterialHolder materialHolder, ITintable tintable,
-			Vec3 successEffectPos, Direction effectOffsetDirection, SoundEvent placeSound) {
+			Vec3 successEffectPos, Direction effectOffsetDirection, @Nullable SoundEvent placeSound) {
 		if (hasBarrelMaterials(paintbrush)) {
 			if (materialHolder == null || !materialHolder.canHoldMaterials()) {
 				return false;
@@ -441,8 +444,10 @@ public class PaintbrushItem extends ItemBase {
 		return true;
 	}
 
-	private static void playSoundAndParticles(Level level, Vec3 pos, float soundVolume, SoundEvent placeSound, Direction effectOffsetDirection) {
-		level.playSound(null, pos.x(), pos.y(), pos.z(), placeSound, SoundSource.BLOCKS, soundVolume, 1);
+	private static void playSoundAndParticles(Level level, Vec3 pos, float soundVolume, @Nullable SoundEvent placeSound, Direction effectOffsetDirection) {
+		if (placeSound != null) {
+			level.playSound(null, pos.x(), pos.y(), pos.z(), placeSound, SoundSource.BLOCKS, soundVolume, 1);
+		}
 
 		if (level instanceof ServerLevel serverLevel) {
 			double x = pos.x() + 0.5D + effectOffsetDirection.getStepX() * 0.6D;

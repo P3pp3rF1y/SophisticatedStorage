@@ -3,12 +3,12 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
@@ -18,6 +18,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 import net.p3pp3rf1y.sophisticatedcore.util.BlockBase;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.DecorationTableMenu;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +29,7 @@ public class DecorationTableBlock extends BlockBase implements EntityBlock {
 			box(1, 0, 12, 4, 8, 15), box(12, 0, 12, 15, 8, 15));
 
 	public DecorationTableBlock(Properties properties) {
-		super(properties.mapColor(MapColor.WOOD).strength(2.5F, 2.5F).sound(SoundType.WOOD));
+		super(properties.mapColor(MapColor.WOOD).strength(2.5F, 2.5F).sound(BlockSoundSets.WOOD));
 		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
 	}
 
@@ -49,7 +50,7 @@ public class DecorationTableBlock extends BlockBase implements EntityBlock {
 			return InteractionResult.SUCCESS;
 		}
 
-		player.openMenu(new SimpleMenuProvider((w, p, pl) -> new DecorationTableMenu(w, pl, pos), getName()), pos);
+		player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> new DecorationTableMenu(w, pl, pos), getName(), buffer -> buffer.writeBlockPos(pos)));
 
 		return InteractionResult.CONSUME;
 	}

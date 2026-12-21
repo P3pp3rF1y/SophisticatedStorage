@@ -29,7 +29,6 @@ import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageSettingsContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.item.ChestBlockItem;
-import net.p3pp3rf1y.sophisticatedstorage.upgrades.INeighborChangeListenerUpgrade;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -196,20 +195,6 @@ public class ChestBlockEntity extends WoodStorageBlockEntity {
 			}
 		}
 		super.dropContents();
-	}
-
-	@Override
-	public void onNeighborChange(BlockPos neighborPos) {
-		Direction direction = getNeighborDirection(neighborPos);
-		if (direction == null) {
-			return;
-		}
-		StorageWrapper mainStorageWrapper = getMainStorageWrapper();
-		if (mainStorageWrapper.isUpgradeHandlerInitializing()) {
-			return;
-		}
-		mainStorageWrapper.getUpgradeHandler().getWrappersThatImplement(INeighborChangeListenerUpgrade.class)
-				.forEach(upgrade -> upgrade.onNeighborChange(level, worldPosition, direction));
 	}
 
 	private void moveOtherPartStacksToIt() {

@@ -79,11 +79,19 @@ public class WoodStorageBlockItem extends StorageBlockItem {
 	}
 
 	public static Optional<WoodType> getWoodType(DataComponentHolder componentHolder) {
+		return getWoodTypeName(componentHolder).map(GenericWoodStorageHelper::getWoodTypeByName);
+	}
+
+	public static Optional<String> getWoodTypeName(DataComponentHolder componentHolder) {
 		return Optional.ofNullable(componentHolder.get(ModDataComponents.WOOD_TYPE));
 	}
 
 	public static ItemStack setWoodType(ItemStack storageStack, WoodType woodType) {
-		storageStack.set(ModDataComponents.WOOD_TYPE, woodType);
+		return setWoodTypeName(storageStack, woodType.name());
+	}
+
+	public static ItemStack setWoodTypeName(ItemStack storageStack, String woodTypeName) {
+		storageStack.set(ModDataComponents.WOOD_TYPE, woodTypeName);
 		return storageStack;
 	}
 

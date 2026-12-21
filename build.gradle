@@ -10,7 +10,7 @@ plugins {
 }
 
 def sharedCodeQualityScript = file('../gradle/code-quality.gradle')
-apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/code-quality.gradle'
+apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.4/gradle/code-quality.gradle'
 
 idea {
     module {
@@ -20,7 +20,7 @@ idea {
 }
 
 def sharedSpotlessScript = file('../gradle/spotless.gradle')
-apply from: sharedSpotlessScript.exists() ? sharedSpotlessScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/spotless.gradle'
+apply from: sharedSpotlessScript.exists() ? sharedSpotlessScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.4/gradle/spotless.gradle'
 
 version = "${project.minecraft_version}-${project.mod_version}.${getBuildNumber()}${getStable()}"
 group = mod_group_id
@@ -181,7 +181,7 @@ dependencies {
     //localRuntime "dev.emi:emi-neoforge:${emi_version}"
     compileOnly "me.shedaniel:RoughlyEnoughItems-api-neoforge:${rei_version}"
     compileOnly "me.shedaniel:RoughlyEnoughItems-default-plugin-neoforge:${rei_version}"
-    compileOnly "curse.maven:jade-324717:${jade_cf_file_id}"
+    compileOnly "maven.modrinth:jade:${jade_version}"
     compileOnly "curse.maven:chipped-456956:${chipped_cf_file_id}"
     //localRuntime "curse.maven:chipped-456956:${chipped_cf_file_id}"
     compileOnly "curse.maven:athena-841890:${athena_cf_file_id}"

@@ -14,6 +14,7 @@ import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
@@ -345,7 +346,7 @@ public class StorageRecipeProvider extends RecipeProvider {
 	private void addDoubleChestTierUpgradeRecipes(RecipeOutput recipeOutput, BlockItem baseTierItem, BlockItem copperTierItem, BlockItem ironTierItem,
 			BlockItem goldTierItem, BlockItem diamondTierItem, BlockItem netheriteTierItem) {
 		ShapeBasedRecipeBuilder.shaped(items, copperTierItem, DoubleChestTierUpgradeRecipe::new).pattern("CCC").pattern("CSC").pattern("CBC")
-				.define('C', Tags.Items.INGOTS_COPPER).define('B', Tags.Items.STORAGE_BLOCKS_COPPER).define('S', baseTierItem)
+				.define('C', Tags.Items.INGOTS_COPPER).define('B', Tags.BlockItems.STORAGE_BLOCKS_COPPER.item()).define('S', baseTierItem)
 				.unlockedBy("has_" + RegistryHelper.getItemKey(baseTierItem).getPath(), has(baseTierItem)).save(recipeOutput, ResourceKey
 						.create(Registries.RECIPE, SophisticatedStorage.getIdentifier("double_" + RegistryHelper.getItemKey(copperTierItem).getPath())));
 
@@ -356,17 +357,17 @@ public class StorageRecipeProvider extends RecipeProvider {
 						"double_" + RegistryHelper.getItemKey(ironTierItem).getPath() + "_from_" + RegistryHelper.getItemKey(copperTierItem).getPath())));
 
 		ShapeBasedRecipeBuilder.shaped(items, ironTierItem, DoubleChestTierUpgradeRecipe::new).pattern("III").pattern("ISI").pattern("IBI")
-				.define('I', Tags.Items.INGOTS_IRON).define('S', baseTierItem).define('B', Tags.Items.STORAGE_BLOCKS_IRON)
+				.define('I', Tags.Items.INGOTS_IRON).define('S', baseTierItem).define('B', Tags.BlockItems.STORAGE_BLOCKS_IRON.item())
 				.unlockedBy("has_" + RegistryHelper.getItemKey(baseTierItem).getPath(), has(baseTierItem)).save(recipeOutput, ResourceKey
 						.create(Registries.RECIPE, SophisticatedStorage.getIdentifier("double_" + RegistryHelper.getItemKey(ironTierItem).getPath())));
 
 		ShapeBasedRecipeBuilder.shaped(items, goldTierItem, DoubleChestTierUpgradeRecipe::new).pattern("GGG").pattern("GSG").pattern("GBG")
-				.define('G', Tags.Items.INGOTS_GOLD).define('S', ironTierItem).define('B', Tags.Items.STORAGE_BLOCKS_GOLD)
+				.define('G', Tags.Items.INGOTS_GOLD).define('S', ironTierItem).define('B', Tags.BlockItems.STORAGE_BLOCKS_GOLD.item())
 				.unlockedBy("has_" + RegistryHelper.getItemKey(ironTierItem).getPath(), has(ironTierItem)).save(recipeOutput, ResourceKey
 						.create(Registries.RECIPE, SophisticatedStorage.getIdentifier("double_" + RegistryHelper.getItemKey(goldTierItem).getPath())));
 
 		ShapeBasedRecipeBuilder.shaped(items, diamondTierItem, DoubleChestTierUpgradeRecipe::new).pattern("DDD").pattern("DSD").pattern("DBD")
-				.define('D', Tags.Items.GEMS_DIAMOND).define('S', goldTierItem).define('B', Tags.Items.STORAGE_BLOCKS_DIAMOND)
+				.define('D', Tags.Items.GEMS_DIAMOND).define('S', goldTierItem).define('B', Tags.BlockItems.STORAGE_BLOCKS_DIAMOND.item())
 				.unlockedBy("has_" + RegistryHelper.getItemKey(goldTierItem).getPath(), has(goldTierItem)).save(recipeOutput, ResourceKey
 						.create(Registries.RECIPE, SophisticatedStorage.getIdentifier("double_" + RegistryHelper.getItemKey(diamondTierItem).getPath())));
 
@@ -377,8 +378,9 @@ public class StorageRecipeProvider extends RecipeProvider {
 	}
 
 	private void addControllerRelatedRecipes(RecipeOutput recipeOutput) {
-		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.CONTROLLER_ITEM.get()).pattern("SCS").pattern("PBP").pattern("SCS").define('S', Tags.Items.STONES)
-				.define('C', Items.COMPARATOR).define('P', ItemTags.PLANKS).define('B', new BaseTierWoodenStorageIngredient().toVanilla())
+		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.CONTROLLER_ITEM.get()).pattern("SCS").pattern("PBP").pattern("SCS")
+				.define('S', Tags.BlockItems.STONES.item()).define('C', Items.COMPARATOR).define('P', ItemTags.PLANKS)
+				.define('B', new BaseTierWoodenStorageIngredient().toVanilla())
 				.unlockedBy(HAS_BASE_TIER_WOODEN_STORAGE_CRITERION_NAME, has(ModBlocks.BASE_TIER_WOODEN_STORAGE_TAG)).save(recipeOutput);
 
 		ShapelessBasedRecipeBuilder.shapeless(items, ModBlocks.STORAGE_LINK_ITEM.get(), 3).requires(ModBlocks.CONTROLLER_ITEM.get())
@@ -386,25 +388,25 @@ public class StorageRecipeProvider extends RecipeProvider {
 				.save(recipeOutput, ResourceKey.create(Registries.RECIPE, SophisticatedStorage.getIdentifier("storage_link_from_controller")));
 
 		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_LINK_ITEM.get()).pattern("EP").pattern("RS").define('E', Tags.Items.ENDER_PEARLS)
-				.define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('S', Tags.Items.STONES).unlockedBy("has_repeater", has(Items.REPEATER))
-				.save(recipeOutput);
+				.define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('S', Tags.BlockItems.STONES.item())
+				.unlockedBy("has_repeater", has(Items.REPEATER)).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STORAGE_TOOL.get()).pattern(" EI").pattern(" SR").pattern("S  ").define('E', Tags.Items.ENDER_PEARLS)
 				.define('I', Tags.Items.INGOTS_IRON).define('S', Tags.Items.RODS_WOODEN).define('R', Items.REDSTONE_TORCH)
 				.unlockedBy(HAS_REDSTONE_TORCH_CRITERION_NAME, has(Items.REDSTONE_TORCH)).save(recipeOutput);
 
-		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_IO_ITEM.get()).pattern("SPS").pattern("RBG").pattern("SPS").define('S', Tags.Items.STONES)
-				.define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('G', Tags.Items.INGOTS_GOLD)
+		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_IO_ITEM.get()).pattern("SPS").pattern("RBG").pattern("SPS")
+				.define('S', Tags.BlockItems.STONES.item()).define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('G', Tags.Items.INGOTS_GOLD)
 				.define('B', new BaseTierWoodenStorageIngredient().toVanilla())
 				.unlockedBy(HAS_BASE_TIER_WOODEN_STORAGE_CRITERION_NAME, has(ModBlocks.BASE_TIER_WOODEN_STORAGE_TAG)).save(recipeOutput);
 
-		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_OUTPUT_ITEM.get()).pattern("SGS").pattern("PBP").pattern("SRS").define('S', Tags.Items.STONES)
-				.define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('G', Tags.Items.INGOTS_GOLD)
+		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_OUTPUT_ITEM.get()).pattern("SGS").pattern("PBP").pattern("SRS")
+				.define('S', Tags.BlockItems.STONES.item()).define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('G', Tags.Items.INGOTS_GOLD)
 				.define('B', new BaseTierWoodenStorageIngredient().toVanilla())
 				.unlockedBy(HAS_BASE_TIER_WOODEN_STORAGE_CRITERION_NAME, has(ModBlocks.BASE_TIER_WOODEN_STORAGE_TAG)).save(recipeOutput);
 
-		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_INPUT_ITEM.get()).pattern("SRS").pattern("PBP").pattern("SGS").define('S', Tags.Items.STONES)
-				.define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('G', Tags.Items.INGOTS_GOLD)
+		ShapeBasedRecipeBuilder.shaped(items, ModBlocks.STORAGE_INPUT_ITEM.get()).pattern("SRS").pattern("PBP").pattern("SGS")
+				.define('S', Tags.BlockItems.STONES.item()).define('P', ItemTags.PLANKS).define('R', Items.REPEATER).define('G', Tags.Items.INGOTS_GOLD)
 				.define('B', new BaseTierWoodenStorageIngredient().toVanilla())
 				.unlockedBy(HAS_BASE_TIER_WOODEN_STORAGE_CRITERION_NAME, has(ModBlocks.BASE_TIER_WOODEN_STORAGE_TAG)).save(recipeOutput);
 
@@ -427,8 +429,8 @@ public class StorageRecipeProvider extends RecipeProvider {
 
 	private void addTankRecipes(RecipeOutput recipeOutput) {
 		ShapedRecipeBuilder.shaped(items, RecipeCategory.MISC, ModBlocks.TANK_ITEM.get()).pattern("SGS").pattern("G G").pattern("IGI")
-				.define('S', Tags.Items.STONES).define('G', Tags.Items.GLASS_BLOCKS).define('I', Tags.Items.INGOTS_IRON)
-				.unlockedBy("has_glass", has(Tags.Items.GLASS_BLOCKS)).save(recipeOutput);
+				.define('S', Tags.BlockItems.STONES.item()).define('G', Tags.BlockItems.GLASS_BLOCKS.item()).define('I', Tags.Items.INGOTS_IRON)
+				.unlockedBy("has_glass", has(Tags.BlockItems.GLASS_BLOCKS.item())).save(recipeOutput);
 		addStorageTierUpgradeRecipes(recipeOutput, ModBlocks.TANK_ITEM.get(), ModBlocks.COPPER_TANK_ITEM.get(), ModBlocks.IRON_TANK_ITEM.get(),
 				ModBlocks.GOLD_TANK_ITEM.get(), ModBlocks.DIAMOND_TANK_ITEM.get(), ModBlocks.NETHERITE_TANK_ITEM.get());
 	}
@@ -557,9 +559,9 @@ public class StorageRecipeProvider extends RecipeProvider {
 	}
 
 	private void addUpgradeRecipes(RecipeOutput recipeOutput) {
-		ShapeBasedRecipeBuilder.shaped(items, ModItems.PUMP_UPGRADE.get()).pattern("GUG").pattern("PBS").pattern("GUG").define('G', Tags.Items.GLASS_BLOCKS)
-				.define('U', Items.BUCKET).define('P', Items.PISTON).define('B', ModItems.UPGRADE_BASE.get()).define('S', Items.STICKY_PISTON)
-				.unlockedBy(HAS_UPGRADE_BASE_CRITERION_NAME, has(ModItems.UPGRADE_BASE.get())).save(recipeOutput);
+		ShapeBasedRecipeBuilder.shaped(items, ModItems.PUMP_UPGRADE.get()).pattern("GUG").pattern("PBS").pattern("GUG")
+				.define('G', Tags.BlockItems.GLASS_BLOCKS.item()).define('U', Items.BUCKET).define('P', Items.PISTON).define('B', ModItems.UPGRADE_BASE.get())
+				.define('S', Items.STICKY_PISTON).unlockedBy(HAS_UPGRADE_BASE_CRITERION_NAME, has(ModItems.UPGRADE_BASE.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.ADVANCED_PUMP_UPGRADE.get(), UpgradeNextTierRecipe::new).pattern("DID").pattern("GPG").pattern("RRR")
 				.define('D', Tags.Items.GEMS_DIAMOND).define('I', Items.DISPENSER).define('G', Tags.Items.INGOTS_GOLD).define('P', ModItems.PUMP_UPGRADE.get())
 				.define('R', Tags.Items.DUSTS_REDSTONE).unlockedBy("has_pump_upgrade", has(ModItems.PUMP_UPGRADE.get())).save(recipeOutput);
@@ -615,7 +617,7 @@ public class StorageRecipeProvider extends RecipeProvider {
 				.define('C', ModItems.COMPACTING_UPGRADE.get()).unlockedBy("has_compacting_upgrade", has(ModItems.COMPACTING_UPGRADE.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.VOID_UPGRADE.get()).pattern(" E ").pattern("OBO").pattern("ROR").define('B', ModItems.UPGRADE_BASE.get())
-				.define('E', Tags.Items.ENDER_PEARLS).define('O', Tags.Items.OBSIDIANS).define('R', Tags.Items.DUSTS_REDSTONE)
+				.define('E', Tags.Items.ENDER_PEARLS).define('O', Tags.BlockItems.OBSIDIANS.item()).define('R', Tags.Items.DUSTS_REDSTONE)
 				.unlockedBy(HAS_UPGRADE_BASE_CRITERION_NAME, has(ModItems.UPGRADE_BASE.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.ADVANCED_VOID_UPGRADE.get(), UpgradeNextTierRecipe::new).pattern(" D ").pattern("GVG").pattern("RRR")
@@ -632,8 +634,8 @@ public class StorageRecipeProvider extends RecipeProvider {
 				.save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.CRAFTING_UPGRADE.get()).pattern(" T ").pattern("IBI").pattern(" C ")
-				.define('B', ModItems.UPGRADE_BASE.get()).define('C', Tags.Items.CHESTS).define('I', Tags.Items.INGOTS_IRON).define('T', Items.CRAFTING_TABLE)
-				.unlockedBy(HAS_UPGRADE_BASE_CRITERION_NAME, has(ModItems.UPGRADE_BASE.get())).save(recipeOutput);
+				.define('B', ModItems.UPGRADE_BASE.get()).define('C', Tags.BlockItems.CHESTS.item()).define('I', Tags.Items.INGOTS_IRON)
+				.define('T', Items.CRAFTING_TABLE).unlockedBy(HAS_UPGRADE_BASE_CRITERION_NAME, has(ModItems.UPGRADE_BASE.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STONECUTTER_UPGRADE.get()).pattern(" S ").pattern("IBI").pattern(" R ")
 				.define('B', ModItems.UPGRADE_BASE.get()).define('R', Tags.Items.DUSTS_REDSTONE).define('I', Tags.Items.INGOTS_IRON)
@@ -644,92 +646,96 @@ public class StorageRecipeProvider extends RecipeProvider {
 				.unlockedBy(HAS_UPGRADE_BASE_CRITERION_NAME, has(ModItems.UPGRADE_BASE.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_PLUS.get()).pattern("CCC").pattern("CSC").pattern("BCB")
-				.define('S', ModItems.STACK_UPGRADE_TIER_1.get()).define('C', Tags.Items.INGOTS_COPPER).define('B', Tags.Items.STORAGE_BLOCKS_COPPER)
-				.unlockedBy("has_stack_upgrade_tier_1", has(ModItems.STACK_UPGRADE_TIER_1.get())).save(recipeOutput);
+				.define('S', ModItems.STACK_UPGRADE_TIER_1.get()).define('C', Tags.Items.INGOTS_COPPER)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_COPPER.item()).unlockedBy("has_stack_upgrade_tier_1", has(ModItems.STACK_UPGRADE_TIER_1.get()))
+				.save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_2.get()).pattern(" I ").pattern("ISI").pattern(" B ")
-				.define('S', ModItems.STACK_UPGRADE_TIER_1_PLUS.get()).define('I', Tags.Items.INGOTS_IRON).define('B', Tags.Items.STORAGE_BLOCKS_IRON)
+				.define('S', ModItems.STACK_UPGRADE_TIER_1_PLUS.get()).define('I', Tags.Items.INGOTS_IRON)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_IRON.item())
 				.unlockedBy("has_stack_upgrade_tier_1_plus", has(ModItems.STACK_UPGRADE_TIER_1_PLUS.get()))
 				.save(recipeOutput, ResourceKey.create(Registries.RECIPE, SophisticatedStorage.getIdentifier("stack_upgrade_tier_2_from_tier_1_plus")));
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_2.get()).pattern("III").pattern("ISI").pattern("BIB")
-				.define('S', ModItems.STACK_UPGRADE_TIER_1.get()).define('I', Tags.Items.INGOTS_IRON).define('B', Tags.Items.STORAGE_BLOCKS_IRON)
+				.define('S', ModItems.STACK_UPGRADE_TIER_1.get()).define('I', Tags.Items.INGOTS_IRON).define('B', Tags.BlockItems.STORAGE_BLOCKS_IRON.item())
 				.unlockedBy("has_stack_upgrade_tier_1", has(ModItems.STACK_UPGRADE_TIER_1.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_3.get()).pattern("GGG").pattern("GSG").pattern("BGB")
-				.define('S', ModItems.STACK_UPGRADE_TIER_2.get()).define('G', Tags.Items.INGOTS_GOLD).define('B', Tags.Items.STORAGE_BLOCKS_GOLD)
+				.define('S', ModItems.STACK_UPGRADE_TIER_2.get()).define('G', Tags.Items.INGOTS_GOLD).define('B', Tags.BlockItems.STORAGE_BLOCKS_GOLD.item())
 				.unlockedBy("has_stack_upgrade_tier_2", has(ModItems.STACK_UPGRADE_TIER_2.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_4.get()).pattern("DDD").pattern("DSD").pattern("BDB")
-				.define('S', ModItems.STACK_UPGRADE_TIER_3.get()).define('D', Tags.Items.GEMS_DIAMOND).define('B', Tags.Items.STORAGE_BLOCKS_DIAMOND)
-				.unlockedBy("has_stack_upgrade_tier_3", has(ModItems.STACK_UPGRADE_TIER_3.get())).save(recipeOutput);
+				.define('S', ModItems.STACK_UPGRADE_TIER_3.get()).define('D', Tags.Items.GEMS_DIAMOND)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_DIAMOND.item()).unlockedBy("has_stack_upgrade_tier_3", has(ModItems.STACK_UPGRADE_TIER_3.get()))
+				.save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_5.get()).pattern("NNN").pattern("NSN").pattern("BNB")
-				.define('S', ModItems.STACK_UPGRADE_TIER_4.get()).define('N', Tags.Items.INGOTS_NETHERITE).define('B', Tags.Items.STORAGE_BLOCKS_NETHERITE)
-				.unlockedBy("has_stack_upgrade_tier_4", has(ModItems.STACK_UPGRADE_TIER_4.get())).save(recipeOutput);
+				.define('S', ModItems.STACK_UPGRADE_TIER_4.get()).define('N', Tags.Items.INGOTS_NETHERITE)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_NETHERITE.item()).unlockedBy("has_stack_upgrade_tier_4", has(ModItems.STACK_UPGRADE_TIER_4.get()))
+				.save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_TO_TIER_1_PLUS_CONVERSION.get()).pattern("CCC").pattern("CPC").pattern("BCB")
-				.define('P', ItemTags.PLANKS).define('C', Tags.Items.INGOTS_COPPER).define('B', Tags.Items.STORAGE_BLOCKS_COPPER)
+				.define('P', ItemTags.PLANKS).define('C', Tags.Items.INGOTS_COPPER).define('B', Tags.BlockItems.STORAGE_BLOCKS_COPPER.item())
 				.unlockedBy("has_stack_upgrade_tier_1", has(ModItems.STACK_UPGRADE_TIER_1.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_TO_TIER_2_CONVERSION.get()).pattern("III").pattern("ISI").pattern("BIB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_TO_TIER_1_PLUS_CONVERSION.get()).define('I', Tags.Items.INGOTS_IRON)
-				.define('B', Tags.Items.STORAGE_BLOCKS_IRON)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_IRON.item())
 				.unlockedBy("has_stack_upgrade_tier_1_to_tier_1_plus_conversion", has(ModItems.STACK_UPGRADE_TIER_1_TO_TIER_1_PLUS_CONVERSION.get()))
 				.save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_TO_TIER_3_CONVERSION.get()).pattern("GGG").pattern("GSG").pattern("BGB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_TO_TIER_2_CONVERSION.get()).define('G', Tags.Items.INGOTS_GOLD)
-				.define('B', Tags.Items.STORAGE_BLOCKS_GOLD)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_GOLD.item())
 				.unlockedBy("has_stack_upgrade_tier_1_to_tier_2_conversion", has(ModItems.STACK_UPGRADE_TIER_1_TO_TIER_2_CONVERSION.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_TO_TIER_4_CONVERSION.get()).pattern("DDD").pattern("DSD").pattern("BDB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_TO_TIER_3_CONVERSION.get()).define('D', Tags.Items.GEMS_DIAMOND)
-				.define('B', Tags.Items.STORAGE_BLOCKS_DIAMOND)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_DIAMOND.item())
 				.unlockedBy("has_stack_upgrade_tier_1_to_tier_3_conversion", has(ModItems.STACK_UPGRADE_TIER_1_TO_TIER_3_CONVERSION.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_TO_TIER_5_CONVERSION.get()).pattern("NNN").pattern("NSN").pattern("BNB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_TO_TIER_4_CONVERSION.get()).define('N', Tags.Items.INGOTS_NETHERITE)
-				.define('B', Tags.Items.STORAGE_BLOCKS_NETHERITE)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_NETHERITE.item())
 				.unlockedBy("has_stack_upgrade_tier_1_to_tier_4_conversion", has(ModItems.STACK_UPGRADE_TIER_1_TO_TIER_4_CONVERSION.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_2_CONVERSION.get()).pattern(" I ").pattern("IPI").pattern(" B ")
-				.define('P', ItemTags.PLANKS).define('I', Tags.Items.INGOTS_IRON).define('B', Tags.Items.STORAGE_BLOCKS_IRON)
+				.define('P', ItemTags.PLANKS).define('I', Tags.Items.INGOTS_IRON).define('B', Tags.BlockItems.STORAGE_BLOCKS_IRON.item())
 				.unlockedBy("has_stack_upgrade_tier_1_plus", has(ModItems.STACK_UPGRADE_TIER_1_PLUS.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_3_CONVERSION.get()).pattern("GGG").pattern("GSG").pattern("BGB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_2_CONVERSION.get()).define('G', Tags.Items.INGOTS_GOLD)
-				.define('B', Tags.Items.STORAGE_BLOCKS_GOLD)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_GOLD.item())
 				.unlockedBy("has_stack_upgrade_tier_1_plus_to_tier_2_conversion", has(ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_2_CONVERSION.get()))
 				.save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_4_CONVERSION.get()).pattern("DDD").pattern("DSD").pattern("BDB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_3_CONVERSION.get()).define('D', Tags.Items.GEMS_DIAMOND)
-				.define('B', Tags.Items.STORAGE_BLOCKS_DIAMOND)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_DIAMOND.item())
 				.unlockedBy("has_stack_upgrade_tier_1_plus_to_tier_3_conversion", has(ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_3_CONVERSION.get()))
 				.save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_5_CONVERSION.get()).pattern("NNN").pattern("NSN").pattern("BNB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_4_CONVERSION.get()).define('N', Tags.Items.INGOTS_NETHERITE)
-				.define('B', Tags.Items.STORAGE_BLOCKS_NETHERITE)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_NETHERITE.item())
 				.unlockedBy("has_stack_upgrade_tier_1_plus_to_tier_4_conversion", has(ModItems.STACK_UPGRADE_TIER_1_PLUS_TO_TIER_4_CONVERSION.get()))
 				.save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_2_TO_TIER_3_CONVERSION.get()).pattern("GGG").pattern("GPG").pattern("BGB")
-				.define('P', ItemTags.PLANKS).define('G', Tags.Items.INGOTS_GOLD).define('B', Tags.Items.STORAGE_BLOCKS_GOLD)
+				.define('P', ItemTags.PLANKS).define('G', Tags.Items.INGOTS_GOLD).define('B', Tags.BlockItems.STORAGE_BLOCKS_GOLD.item())
 				.unlockedBy("has_stack_upgrade_tier_2", has(ModItems.STACK_UPGRADE_TIER_2.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_2_TO_TIER_4_CONVERSION.get()).pattern("DDD").pattern("DSD").pattern("BDB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_2_TO_TIER_3_CONVERSION.get()).define('D', Tags.Items.GEMS_DIAMOND)
-				.define('B', Tags.Items.STORAGE_BLOCKS_DIAMOND)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_DIAMOND.item())
 				.unlockedBy("has_stack_upgrade_tier_2_to_tier_3_conversion", has(ModItems.STACK_UPGRADE_TIER_2_TO_TIER_3_CONVERSION.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_2_TO_TIER_5_CONVERSION.get()).pattern("NNN").pattern("NSN").pattern("BNB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_2_TO_TIER_4_CONVERSION.get()).define('N', Tags.Items.INGOTS_NETHERITE)
-				.define('B', Tags.Items.STORAGE_BLOCKS_NETHERITE)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_NETHERITE.item())
 				.unlockedBy("has_stack_upgrade_tier_2_to_tier_4_conversion", has(ModItems.STACK_UPGRADE_TIER_2_TO_TIER_4_CONVERSION.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_3_TO_TIER_4_CONVERSION.get()).pattern("DDD").pattern("DPD").pattern("BDB")
-				.define('P', ItemTags.PLANKS).define('D', Tags.Items.GEMS_DIAMOND).define('B', Tags.Items.STORAGE_BLOCKS_DIAMOND)
+				.define('P', ItemTags.PLANKS).define('D', Tags.Items.GEMS_DIAMOND).define('B', Tags.BlockItems.STORAGE_BLOCKS_DIAMOND.item())
 				.unlockedBy("has_stack_upgrade_tier_3", has(ModItems.STACK_UPGRADE_TIER_3.get())).save(recipeOutput);
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_3_TO_TIER_5_CONVERSION.get()).pattern("NNN").pattern("NSN").pattern("BNB")
 				.define('S', ModItems.STACK_UPGRADE_TIER_3_TO_TIER_4_CONVERSION.get()).define('N', Tags.Items.INGOTS_NETHERITE)
-				.define('B', Tags.Items.STORAGE_BLOCKS_NETHERITE)
+				.define('B', Tags.BlockItems.STORAGE_BLOCKS_NETHERITE.item())
 				.unlockedBy("has_stack_upgrade_tier_3_to_tier_4_conversion", has(ModItems.STACK_UPGRADE_TIER_3_TO_TIER_4_CONVERSION.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_TIER_4_TO_TIER_5_CONVERSION.get()).pattern("NNN").pattern("NPN").pattern("BNB")
-				.define('P', ItemTags.PLANKS).define('N', Tags.Items.INGOTS_NETHERITE).define('B', Tags.Items.STORAGE_BLOCKS_NETHERITE)
+				.define('P', ItemTags.PLANKS).define('N', Tags.Items.INGOTS_NETHERITE).define('B', Tags.BlockItems.STORAGE_BLOCKS_NETHERITE.item())
 				.unlockedBy("has_stack_upgrade_tier_4", has(ModItems.STACK_UPGRADE_TIER_4.get())).save(recipeOutput);
 
 		ShapeBasedRecipeBuilder.shaped(items, ModItems.STACK_UPGRADE_OMEGA_TIER.get()).pattern("SSS").pattern("SSS").pattern("SSS")
@@ -1003,12 +1009,12 @@ public class StorageRecipeProvider extends RecipeProvider {
 	}
 
 	private static ItemStackTemplate woodStorageTemplate(BlockItem item, WoodType woodType) {
-		return new ItemStackTemplate(item, DataComponentPatch.builder().set(ModDataComponents.WOOD_TYPE.get(), woodType).build());
+		return new ItemStackTemplate(item, DataComponentPatch.builder().set(ModDataComponents.WOOD_TYPE.get(), woodType.name()).build());
 	}
 
 	private static ItemStackTemplate tintedShulkerBoxTemplate(DyeColor color) {
-		DataComponentPatch patch = DataComponentPatch.builder().set(ModCoreDataComponents.MAIN_COLOR.get(), color.getTextureDiffuseColor())
-				.set(ModCoreDataComponents.ACCENT_COLOR.get(), color.getTextureDiffuseColor()).build();
+		DataComponentPatch patch = DataComponentPatch.builder().set(ModCoreDataComponents.MAIN_COLOR.get(), CommonColors.TEXTURE_TINT_COLORS.pick(color))
+				.set(ModCoreDataComponents.ACCENT_COLOR.get(), CommonColors.TEXTURE_TINT_COLORS.pick(color)).build();
 		return new ItemStackTemplate(ModBlocks.SHULKER_BOX_ITEM.get(), patch);
 	}
 

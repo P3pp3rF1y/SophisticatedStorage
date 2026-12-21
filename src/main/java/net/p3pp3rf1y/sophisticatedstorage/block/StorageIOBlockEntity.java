@@ -2,7 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -66,18 +66,10 @@ public class StorageIOBlockEntity extends BlockEntity implements IControllerBoun
 
 	@Override
 	public void setControllerPos(BlockPos controllerPos) {
-		setControllerPos(controllerPos, true);
-	}
-
-	private void setControllerPos(BlockPos controllerPos, boolean updateWorld) {
 		this.controllerPos = controllerPos;
-		if (updateWorld) {
-			invalidateItemHandlerCache();
-			setChanged();
-			WorldHelper.notifyBlockUpdate(this);
-		} else {
-			controllerItemHandlerCache = null;
-		}
+		invalidateItemHandlerCache();
+		setChanged();
+		WorldHelper.notifyBlockUpdate(this);
 	}
 
 	@Override
@@ -177,7 +169,12 @@ public class StorageIOBlockEntity extends BlockEntity implements IControllerBoun
 	@Override
 	public void loadAdditional(ValueInput in) {
 		super.loadAdditional(in);
-		in.read(CONTROLLER_POS, BlockPos.CODEC).ifPresent(controllerPos -> setControllerPos(controllerPos, false));
+		BlockPos loadedControllerPos = in.read(CONTROLLER_POS, BlockPos.CODEC).orElse(null);
+		if (!Objects.equals(controllerPos, loadedControllerPos)) {
+			controllerPos = loadedControllerPos;
+			// Live /data edits must invalidate the physical port just like explicit controller relinks.
+			invalidateItemHandlerCache();
+		}
 		loadSimpleMaterialData(in);
 		isLinkedToController = in.getBooleanOr("isLinkedToController", false);
 	}
@@ -222,7 +219,7 @@ public class StorageIOBlockEntity extends BlockEntity implements IControllerBoun
 	}
 
 	@Override
-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+	public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
 		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveAdditional));
 	}
 

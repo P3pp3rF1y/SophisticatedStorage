@@ -7,6 +7,8 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
 
+import java.util.Optional;
+
 record StorageLinkedStorageVirtualCarrier(String storageType, String compatibilityKey, String displayName, int inventorySlots, int upgradeSlots,
 		int baseStackSizeMultiplier, RenderData renderData) {
 	private static final String STORAGE_TYPE_TAG = "storageType";
@@ -36,6 +38,10 @@ record StorageLinkedStorageVirtualCarrier(String storageType, String compatibili
 
 	static StorageLinkedStorageVirtualCarrier fromTag(CompoundTag tag) {
 		return CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+	}
+
+	static Optional<StorageLinkedStorageVirtualCarrier> decode(CompoundTag tag) {
+		return CODEC.parse(NbtOps.INSTANCE, tag).result();
 	}
 
 	CompoundTag toTag() {

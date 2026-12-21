@@ -9,7 +9,6 @@ import net.minecraft.stats.Stats;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,6 +23,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.*;
@@ -38,6 +38,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.util.*;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
@@ -69,7 +70,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 	}
 
 	public ChestBlock(Config.Server.StorageConfig config, float explosionResistance, Properties properties) {
-		super(properties.mapColor(MapColor.WOOD).strength(2.5F, explosionResistance).sound(SoundType.WOOD), config::numberOfInventorySlots,
+		super(properties.mapColor(MapColor.WOOD).strength(2.5F, explosionResistance).sound(BlockSoundSets.WOOD), config::numberOfInventorySlots,
 				config::numberOfUpgradeSlots);
 		registerDefaultState(
 				stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(WATERLOGGED, false).setValue(TICKING, false).setValue(TYPE, ChestType.SINGLE));
@@ -152,8 +153,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 						.map(currentBE -> !(currentBE.isLinkedStorage() && facingBE.isLinkedStorage()) && currentBE.isPacked() == facingBE.isPacked()
 								&& currentBE.getStorageWrapper().getMainColor() == facingBE.getStorageWrapper().getMainColor()
 								&& currentBE.getStorageWrapper().getAccentColor() == facingBE.getStorageWrapper().getAccentColor()
-								&& ((currentBE.getWoodType().isEmpty() && facingBE.getWoodType().isEmpty()) || (currentBE.getWoodType().isPresent()
-										&& facingBE.getWoodType().isPresent() && currentBE.getWoodType().get() == facingBE.getWoodType().get()))))
+								&& currentBE.getWoodTypeName().equals(facingBE.getWoodTypeName())))
 				.orElse(false);
 	}
 
@@ -192,17 +192,17 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 				: StackStorageWrapper.fromStack(context.getLevel().registryAccess(), chestBeingPlaced);
 		return getStateForPlacement(context, direction, fluidstate, StorageBlockItem.getMainColorFromComponentHolder(chestBeingPlaced).orElse(-1),
 				StorageBlockItem.getAccentColorFromComponentHolder(chestBeingPlaced).orElse(-1),
-				WoodStorageBlockItem.getWoodType(chestBeingPlaced).orElse(WoodType.ACACIA),
+				WoodStorageBlockItem.getWoodTypeName(chestBeingPlaced).orElse(WoodType.ACACIA.name()),
 				wrapper == null || !wrapper.hasContents() || ResourceHandlerUtil.isEmpty(wrapper.getUpgradeHandler()), isDoubleChest);
 	}
 
 	private BlockState getStateForPlacement(BlockPlaceContext context, Direction direction, FluidState fluidstate, int mainColor, int accentColor,
-			WoodType woodType, boolean itemHasNoUpgrades, boolean isDoubleChest) {
+			String woodTypeName, boolean itemHasNoUpgrades, boolean isDoubleChest) {
 		ChestType chestType = ChestType.SINGLE;
 		Direction clickedFace = context.getClickedFace();
 		boolean isHoldingSneak = context.isSecondaryUseActive();
 		if (!isDoubleChest && clickedFace.getAxis().isHorizontal() && isHoldingSneak) {
-			Direction partnerFacing = candidatePartnerFacing(context, clickedFace.getOpposite(), mainColor, accentColor, woodType, itemHasNoUpgrades);
+			Direction partnerFacing = candidatePartnerFacing(context, clickedFace.getOpposite(), mainColor, accentColor, woodTypeName, itemHasNoUpgrades);
 			if (partnerFacing != null && partnerFacing.getAxis() != clickedFace.getAxis()) {
 				direction = partnerFacing;
 				chestType = partnerFacing.getCounterClockWise() == clickedFace.getOpposite() ? ChestType.RIGHT : ChestType.LEFT;
@@ -210,9 +210,9 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 		}
 
 		if (!isDoubleChest && chestType == ChestType.SINGLE && !isHoldingSneak) {
-			if (direction == candidatePartnerFacing(context, direction.getClockWise(), mainColor, accentColor, woodType, itemHasNoUpgrades)) {
+			if (direction == candidatePartnerFacing(context, direction.getClockWise(), mainColor, accentColor, woodTypeName, itemHasNoUpgrades)) {
 				chestType = ChestType.LEFT;
-			} else if (direction == candidatePartnerFacing(context, direction.getCounterClockWise(), mainColor, accentColor, woodType, itemHasNoUpgrades)) {
+			} else if (direction == candidatePartnerFacing(context, direction.getCounterClockWise(), mainColor, accentColor, woodTypeName, itemHasNoUpgrades)) {
 				chestType = ChestType.RIGHT;
 			}
 		}
@@ -220,7 +220,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 	}
 
 	@Nullable
-	private Direction candidatePartnerFacing(BlockPlaceContext context, Direction direction, int mainColor, int accentColor, WoodType woodType,
+	private Direction candidatePartnerFacing(BlockPlaceContext context, Direction direction, int mainColor, int accentColor, String woodTypeName,
 			boolean itemHasNoUpgrades) {
 		BlockPos neighborChestPos = context.getClickedPos().relative(direction);
 		BlockState blockstate = context.getLevel().getBlockState(neighborChestPos);
@@ -230,7 +230,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 
 		if (context.getLevel().getBlockEntity(neighborChestPos, ModBlocks.CHEST_BLOCK_ENTITY_TYPE.get()).map(be -> {
 			if (mainColor != be.getStorageWrapper().getMainColor() || accentColor != be.getStorageWrapper().getAccentColor()
-					|| woodType != be.getWoodType().orElse(WoodType.ACACIA))
+					|| !woodTypeName.equals(be.getWoodTypeName().orElse(WoodType.ACACIA.name())))
 				return false;
 			if (itemHasNoUpgrades)
 				return true;
@@ -251,7 +251,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 
 	@Override
 	public FluidState getFluidState(BlockState state) {
-		return Boolean.TRUE.equals(state.getValue(WATERLOGGED)) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+		return Boolean.TRUE.equals(state.getValue(WATERLOGGED)) ? Fluids.WATER.getSource() : super.getFluidState(state);
 	}
 
 	@Override
@@ -296,8 +296,8 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 
 			player.awardStat(Stats.CUSTOM.get(Stats.OPEN_CHEST));
 
-			player.openMenu(new SimpleMenuProvider((w, p, pl) -> new StorageContainerMenu(w, pl, mainChestPos), b.getMenuDisplayName()),
-					buffer -> StorageContainerMenu.writeMenuData(buffer, player, mainChestPos));
+			player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> new StorageContainerMenu(w, pl, mainChestPos), b.getMenuDisplayName(),
+					buffer -> StorageContainerMenu.writeMenuData(buffer, player, mainChestPos)));
 
 			if (player.level() instanceof ServerLevel serverLevel) {
 				PiglinAi.angerNearbyPiglins(serverLevel, player, true);
@@ -601,14 +601,6 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 			}
 			return List.of(origin.relative(facing), origin.relative(connectedDirection).relative(facing));
 		}
-	}
-
-	@Override
-	public void onNeighborChange(BlockState state, LevelReader level, BlockPos pos, BlockPos neighbor) {
-		if (state.getValue(TYPE) != ChestType.SINGLE && pos.relative(getConnectedDirection(state)).equals(neighbor)) {
-			return;
-		}
-		super.onNeighborChange(state, level, pos, neighbor);
 	}
 
 	@Override

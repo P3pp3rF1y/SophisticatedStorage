@@ -59,6 +59,7 @@ class TankContainerInteractionsTest {
 	static void bootstrap() throws ReflectiveOperationException {
 		StorageLinkedCapabilitiesTest.bootstrapMinecraft();
 		Fluids.WATER.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+		Fluids.EMPTY.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		ModFluids.XP_STILL.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		ModBlocks.IRON_TANK_ITEM.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		Items.WATER_BUCKET.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);

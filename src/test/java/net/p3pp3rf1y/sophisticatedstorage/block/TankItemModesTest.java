@@ -2,6 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
@@ -10,6 +11,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -55,6 +57,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
@@ -205,7 +208,8 @@ class TankItemModesTest {
 		assertEquals(initialAmount - (success ? 1000 : 0), contents(fixture).getAmount());
 		verify(fixture.level, times(success ? 1 : 0)).playSound(isNull(), eq(4.5), eq(71.5), eq(4.5), eq(SoundEvents.BUCKET_EMPTY), eq(SoundSource.BLOCKS),
 				eq(1.0F), eq(1.0F));
-		verify(fixture.level, never()).playSound(isNull(), eq(POS.above()), any(), any(), anyFloat(), anyFloat());
+		verify(fixture.level, never()).playSound(isNull(), eq(POS.above()), ArgumentMatchers.<SoundEvent>any(), any(), anyFloat(), anyFloat());
+		verify(fixture.level, never()).playSound(isNull(), eq(POS.above()), ArgumentMatchers.<Holder<SoundEvent>>any(), any(), anyFloat(), anyFloat());
 	}
 
 	@ParameterizedTest

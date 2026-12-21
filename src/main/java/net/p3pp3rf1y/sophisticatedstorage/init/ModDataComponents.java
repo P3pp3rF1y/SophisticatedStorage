@@ -11,7 +11,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.level.block.state.properties.WoodType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -92,8 +91,8 @@ public class ModDataComponents {
 	public static final Supplier<DataComponentType<Boolean>> PACKED = DATA_COMPONENT_TYPES.register("packed",
 			() -> new DataComponentType.Builder<Boolean>().persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build());
 
-	public static final Supplier<DataComponentType<WoodType>> WOOD_TYPE = DATA_COMPONENT_TYPES.register("wood_type",
-			() -> new DataComponentType.Builder<WoodType>().persistent(WoodType.CODEC).networkSynchronized(StreamCodecs.WOOD_TYPE_STREAM_CODEC).build());
+	public static final Supplier<DataComponentType<String>> WOOD_TYPE = DATA_COMPONENT_TYPES.register("wood_type",
+			() -> new DataComponentType.Builder<String>().persistent(Codec.STRING).networkSynchronized(StreamCodecs.WOOD_TYPE_STREAM_CODEC).build());
 
 	public static final Supplier<DataComponentType<Boolean>> LOCKED = DATA_COMPONENT_TYPES.register("locked",
 			() -> new DataComponentType.Builder<Boolean>().persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build());

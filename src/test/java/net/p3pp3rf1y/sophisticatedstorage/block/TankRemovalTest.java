@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
@@ -48,6 +49,7 @@ class TankRemovalTest {
 		StorageLinkedCapabilitiesTest.bootstrapMinecraft();
 		Fluids.WATER.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		ModBlocks.GOLD_TANK_ITEM.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+		ModBlocks.IRON_TANK_ITEM.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		ModItems.STACK_UPGRADE_TIER_1.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		ModItems.PUMP_UPGRADE.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		Items.BUCKET.builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 16).build());
@@ -355,6 +357,31 @@ class TankRemovalTest {
 		}
 	}
 
+	@ParameterizedTest
+	@EnumSource(TankFluidTagFixture.Mode.class)
+	void onSegmentRemovedSplitsAndDropsFluidFromTheTaggedEnd(TankFluidTagFixture.Mode mode) throws ReflectiveOperationException {
+		try (TankFluidTagFixture ignored = TankFluidTagFixture.withTags(Fluids.WATER, mode);
+				Fixture fixture = new Fixture(3, ModBlocks.IRON_TANK.get().defaultBlockState())) {
+			Config.COMMON.dropPacked.set(false);
+			FluidStack contents = new FluidStack(Fluids.WATER, 20000);
+			Component name = Component.literal("Distinct fluid");
+			contents.set(DataComponents.CUSTOM_NAME, name);
+			fill(fixture.primary.getStorageWrapper().getTankFluidHandler(), contents);
+
+			fixture.remove(1, Blocks.AIR.defaultBlockState());
+
+			boolean lighterThanAir = mode == TankFluidTagFixture.Mode.LIGHTER_THAN_AIR;
+			assertEquals(2, fixture.segments.size());
+			assertEquals(lighterThanAir ? 0 : 16000, fixture.primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+			TankBlockEntity upper = fixture.segments.get(BlockPos.ZERO.above(2));
+			assertEquals(lighterThanAir ? 16000 : 0, upper.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+			assertEquals(1, fixture.drops.size());
+			FluidStack dropped = new TankItemStorageWrapper(fixture.drops.getFirst()).getTankFluidHandler().getFluidInTank(0);
+			assertEquals(4000, dropped.getAmount());
+			assertEquals(name, dropped.get(DataComponents.CUSTOM_NAME));
+		}
+	}
+
 	private static void fill(TankFluidHandler handler, FluidStack fluid) {
 		try (Transaction tx = Transaction.openRoot()) {
 			assertEquals(fluid.getAmount(), handler.insert(0, FluidResource.of(fluid), fluid.getAmount(), tx, true));
@@ -363,6 +390,7 @@ class TankRemovalTest {
 	}
 
 	private static class Fixture implements AutoCloseable {
+		private final boolean previousDropPacked = Config.COMMON.dropPacked.get();
 		private final ServerLevel level = mock(ServerLevel.class);
 		private final Map<BlockPos, TankBlockEntity> segments = new HashMap<>();
 		private final Map<BlockPos, BlockState> states = new HashMap<>();
@@ -376,6 +404,10 @@ class TankRemovalTest {
 		}
 
 		Fixture(int height) {
+			this(height, ModBlocks.GOLD_TANK.get().defaultBlockState());
+		}
+
+		Fixture(int height, BlockState tankState) {
 			RegistryAccess registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
 			registry.when(RegistryHelper::getRegistryAccess).thenReturn(Optional.of(registries));
 			when(level.registryAccess()).thenReturn(registries);
@@ -403,7 +435,7 @@ class TankRemovalTest {
 			});
 			for (int index = 0; index < height; index++) {
 				BlockPos pos = BlockPos.ZERO.above(index);
-				TankBlockEntity tank = new TankBlockEntity(pos, ModBlocks.GOLD_TANK.get().defaultBlockState());
+				TankBlockEntity tank = new TankBlockEntity(pos, tankState);
 				tank.setLevel(level);
 				segments.put(pos, tank);
 				states.put(pos, tank.getBlockState());
@@ -424,9 +456,15 @@ class TankRemovalTest {
 
 		@Override
 		public void close() {
-			Config.COMMON.dropPacked.set(false);
-			blockDrops.close();
-			registry.close();
+			try {
+				Config.COMMON.dropPacked.set(previousDropPacked);
+			} finally {
+				try {
+					blockDrops.close();
+				} finally {
+					registry.close();
+				}
+			}
 		}
 	}
 }

@@ -1,7 +1,9 @@
 package net.p3pp3rf1y.sophisticatedstorage.entity;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -51,7 +53,10 @@ public class StorageHolderTierUpgradeHandler {
 		if (!storageHolder.isOpen() && !storageHolder.isPacked()) {
 			if (storageHolder.isLinkedStorage() && !storageHolder.isPrimaryLinkedStorage()) {
 				if (!player.level().isClientSide()) {
-					player.playSound(SoundEvents.NOTE_BLOCK_BASS.value(), 1, 0.7F);
+					if (player instanceof ServerPlayer serverPlayer) {
+						serverPlayer.connection.send(new ClientboundSoundPacket(SoundEvents.NOTE_BLOCK_BASS, player.getSoundSource(), player.getX(),
+								player.getY(), player.getZ(), 1, 0.7F, player.getRandom().nextLong()));
+					}
 					player.sendOverlayMessage(StorageTranslationHelper.INSTANCE.translStatusMessage("tier_upgrade_main_linked_storage_only"));
 				}
 				return InteractionResult.FAIL;

@@ -36,7 +36,7 @@ public record OpenStorageInventoryPayload(BlockPos pos) implements CustomPacketP
 
 		player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> instantiateContainerMenu(w, pl, payload.pos, true), WorldHelper
 				.getBlockEntity(player.level(), payload.pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty()),
-				false), buffer -> StorageContainerMenu.writeMenuData(buffer, player, payload.pos));
+				false, buffer -> StorageContainerMenu.writeMenuData(buffer, player, payload.pos)));
 	}
 
 	private static StorageContainerMenu instantiateContainerMenu(int windowId, Player player, BlockPos pos, boolean openersAlreadyActive) {

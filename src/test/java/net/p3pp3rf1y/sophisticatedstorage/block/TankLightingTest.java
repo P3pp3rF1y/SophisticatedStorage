@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
@@ -91,6 +92,38 @@ class TankLightingTest {
 		TankBlockEntity.tick(fixture.level, BlockPos.ZERO, fixture.primary);
 		assertEquals(0, fixture.values.get(BlockPos.ZERO.above()));
 		assertEquals(15, fixture.values.get(BlockPos.ZERO));
+	}
+
+	@ParameterizedTest
+	@EnumSource(TankFluidTagFixture.Mode.class)
+	void tickLightsOnlyOccupiedSegmentsAtTheTaggedEnd(TankFluidTagFixture.Mode mode) throws ReflectiveOperationException {
+		try (TankFluidTagFixture ignored = TankFluidTagFixture.withTags(Fluids.LAVA, mode)) {
+			Fixture fixture = fixture();
+			fill(fixture.fluid(), new FluidStack(Fluids.LAVA, 20000));
+
+			TankBlockEntity.tick(fixture.level, BlockPos.ZERO, fixture.primary);
+
+			boolean lighterThanAir = mode == TankFluidTagFixture.Mode.LIGHTER_THAN_AIR;
+			assertEquals(lighterThanAir ? 0 : 15, fixture.values.getOrDefault(BlockPos.ZERO, 0));
+			assertEquals(15, fixture.values.getOrDefault(BlockPos.ZERO.above(), 0));
+			assertEquals(lighterThanAir ? 15 : 0, fixture.values.getOrDefault(BlockPos.ZERO.above(2), 0));
+
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(TankFluidTagFixture.Mode.class)
+	void tickClearsTaggedFluidLightingAfterPacking(TankFluidTagFixture.Mode mode) {
+		try (TankFluidTagFixture ignored = TankFluidTagFixture.withTags(Fluids.LAVA, mode)) {
+			Fixture fixture = fixture();
+			fill(fixture.fluid(), new FluidStack(Fluids.LAVA, 20000));
+			TankBlockEntity.tick(fixture.level, BlockPos.ZERO, fixture.primary);
+
+			fixture.primary.pack();
+			TankBlockEntity.tick(fixture.level, BlockPos.ZERO, fixture.primary);
+
+			assertTrue(fixture.values.values().stream().allMatch(value -> value == 0));
+		}
 	}
 
 	@ParameterizedTest

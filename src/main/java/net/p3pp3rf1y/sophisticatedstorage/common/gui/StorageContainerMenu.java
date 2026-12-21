@@ -273,10 +273,9 @@ public class StorageContainerMenu extends StorageContainerMenuBase<IStorageWrapp
 		}
 		getBlockPosition().ifPresent(pos -> {
 			transferOpenersToSettingsMenu();
-			player.openMenu(
-					new SophisticatedMenuProvider((w, p, pl) -> instantiateSettingsContainerMenu(w, pl, pos, true),
-							Component.translatable(StorageTranslationHelper.INSTANCE.translGui("settings.title")), false),
-					buffer -> writeMenuData(buffer, player, storageBlockEntity.getBlockPos()));
+			player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> instantiateSettingsContainerMenu(w, pl, pos, true),
+					Component.translatable(StorageTranslationHelper.INSTANCE.translGui("settings.title")), false,
+					buffer -> writeMenuData(buffer, player, storageBlockEntity.getBlockPos())));
 		});
 	}
 

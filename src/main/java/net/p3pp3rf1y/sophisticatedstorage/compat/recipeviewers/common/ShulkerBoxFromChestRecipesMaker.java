@@ -2,6 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.compat.recipeviewers.common;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -142,13 +143,13 @@ public class ShulkerBoxFromChestRecipesMaker {
 	private static void addTintedChestItems(List<ItemStack> chestItems, ChestBlockItem chestBlockItem) {
 		for (DyeColor color : DyeColor.values()) {
 			ItemStack chestStack = new ItemStack(chestBlockItem);
-			chestBlockItem.setMainColor(chestStack, color.getTextureDiffuseColor());
-			chestBlockItem.setAccentColor(chestStack, color.getTextureDiffuseColor());
+			chestBlockItem.setMainColor(chestStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
+			chestBlockItem.setAccentColor(chestStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
 			chestItems.add(chestStack);
 		}
 		ItemStack chestStack = new ItemStack(chestBlockItem);
-		chestBlockItem.setMainColor(chestStack, DyeColor.YELLOW.getTextureDiffuseColor());
-		chestBlockItem.setAccentColor(chestStack, DyeColor.LIME.getTextureDiffuseColor());
+		chestBlockItem.setMainColor(chestStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.YELLOW));
+		chestBlockItem.setAccentColor(chestStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.LIME));
 		chestItems.add(chestStack);
 	}
 

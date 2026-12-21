@@ -22,7 +22,7 @@ import static net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks.BASE_TIER_WOODEN
 
 public class ItemTagProvider extends ItemTagsProvider {
 	public ItemTagProvider(PackOutput packOutput, CompletableFuture<HolderLookup.Provider> registries) {
-		super(packOutput, registries, SophisticatedStorage.MOD_ID);
+		super(packOutput, registries);
 	}
 
 	@Override
@@ -46,11 +46,12 @@ public class ItemTagProvider extends ItemTagsProvider {
 					}
 				});
 
-		tag(Tags.Items.CHESTS).add(key(ModBlocks.CHEST_ITEM.get()), key(ModBlocks.COPPER_CHEST_ITEM.get()), key(ModBlocks.IRON_CHEST_ITEM.get()),
+		tag(Tags.BlockItems.CHESTS.item()).add(key(ModBlocks.CHEST_ITEM.get()), key(ModBlocks.COPPER_CHEST_ITEM.get()), key(ModBlocks.IRON_CHEST_ITEM.get()),
 				key(ModBlocks.GOLD_CHEST_ITEM.get()), key(ModBlocks.DIAMOND_CHEST_ITEM.get()), key(ModBlocks.NETHERITE_CHEST_ITEM.get()));
-		tag(Tags.Items.BARRELS).add(key(ModBlocks.BARREL_ITEM.get()), key(ModBlocks.COPPER_BARREL_ITEM.get()), key(ModBlocks.IRON_BARREL_ITEM.get()),
-				key(ModBlocks.GOLD_BARREL_ITEM.get()), key(ModBlocks.DIAMOND_BARREL_ITEM.get()), key(ModBlocks.NETHERITE_BARREL_ITEM.get()));
-		tag(Tags.Items.BARRELS_WOODEN).add(key(ModBlocks.BARREL_ITEM.get()));
+		tag(Tags.BlockItems.BARRELS.item()).add(key(ModBlocks.BARREL_ITEM.get()), key(ModBlocks.COPPER_BARREL_ITEM.get()),
+				key(ModBlocks.IRON_BARREL_ITEM.get()), key(ModBlocks.GOLD_BARREL_ITEM.get()), key(ModBlocks.DIAMOND_BARREL_ITEM.get()),
+				key(ModBlocks.NETHERITE_BARREL_ITEM.get()));
+		tag(Tags.BlockItems.BARRELS_WOODEN.item()).add(key(ModBlocks.BARREL_ITEM.get()));
 		tag(Tags.Items.TOOLS_WRENCH).add(key(ModItems.STORAGE_TOOL.get()));
 	}
 

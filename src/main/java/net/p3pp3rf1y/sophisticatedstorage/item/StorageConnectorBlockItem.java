@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.properties.WoodType;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.TranslationHelper;
 import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageTranslationHelper;
+import net.p3pp3rf1y.sophisticatedstorage.util.GenericWoodStorageHelper;
 
 import java.util.function.Consumer;
 
@@ -44,6 +45,7 @@ public class StorageConnectorBlockItem extends SimpleMaterialBlockItem {
 
 		String woodName = registryName.substring(0, registryName.length() - (REGISTRY_NAME_WITHOUT_WOOD_TYPE.length() + 1));
 
-		return WoodType.values().filter(wt -> wt.name().equals(woodName)).findFirst().orElse(WoodType.ACACIA);
+		WoodType woodType = GenericWoodStorageHelper.getWoodTypeByName(woodName);
+		return woodType == null ? WoodType.ACACIA : woodType;
 	}
 }

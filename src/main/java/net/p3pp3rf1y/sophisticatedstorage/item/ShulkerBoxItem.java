@@ -17,6 +17,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.util.thread.SidedThreadGroups;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
@@ -127,6 +128,9 @@ public class ShulkerBoxItem extends StorageBlockItem implements IStashStorageIte
 
 	private IStorageWrapper getStashWrapper(HolderLookup.Provider registries, ItemStack storageStack) {
 		if (storageStack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)) {
+			if (FMLEnvironment.getDist().isClient() && Thread.currentThread().getThreadGroup() != SidedThreadGroups.SERVER) {
+				return StorageItemClient.getPreview(registries, storageStack);
+			}
 			return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageStack).orElse(NoopStorageWrapper.INSTANCE);
 		}
 		return StackStorageWrapper.fromStackForPreview(registries, storageStack);

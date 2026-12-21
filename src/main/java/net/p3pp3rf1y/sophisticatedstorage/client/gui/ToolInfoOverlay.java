@@ -4,16 +4,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.DyeColor;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.gui.HudLayer;
 import net.p3pp3rf1y.sophisticatedcore.util.InventoryHelper;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageToolItem;
 
 public class ToolInfoOverlay {
 
-	public static final GuiLayer HUD_TOOL_INFO = (guiGraphics, deltaTracker) -> {
+	public static final HudLayer HUD_TOOL_INFO = guiGraphics -> {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || !mc.options.getCameraType().isFirstPerson() || mc.gameMode.getPlayerMode() == GameType.SPECTATOR) {
@@ -25,7 +25,7 @@ public class ToolInfoOverlay {
 			int i = font.width(overlayMessage);
 			int x = (guiGraphics.guiWidth() - i) / 2;
 			int y = guiGraphics.guiHeight() - 75;
-			guiGraphics.text(font, overlayMessage, x + 1, y, DyeColor.WHITE.getTextColor(), false);
+			guiGraphics.text(font, overlayMessage, x + 1, y, CommonColors.WHITE, false);
 		});
 	};
 }

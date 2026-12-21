@@ -21,13 +21,14 @@ import net.p3pp3rf1y.sophisticatedcore.settings.memory.MemorySettingsCategory;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.ContentsFilterLogic;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.FilterLogic;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.ITickableUpgrade;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeWrapperBase;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockBase;
+import net.p3pp3rf1y.sophisticatedstorage.block.StorageInputBlockEntity;
 import net.p3pp3rf1y.sophisticatedstorage.block.VerticalFacing;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.BlockSide;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
-import net.p3pp3rf1y.sophisticatedstorage.upgrades.INeighborChangeListenerUpgrade;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
@@ -37,10 +38,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-public class HopperUpgradeWrapper extends UpgradeWrapperBase<HopperUpgradeWrapper, HopperUpgradeItem>
-		implements
-			ITickableUpgrade,
-			INeighborChangeListenerUpgrade {
+public class HopperUpgradeWrapper extends UpgradeWrapperBase<HopperUpgradeWrapper, HopperUpgradeItem> implements ITickableUpgrade {
 
 	private final Set<Direction> pullDirections = new LinkedHashSet<>();
 	private final Set<Direction> pushDirections = new LinkedHashSet<>();
@@ -141,70 +139,46 @@ public class HopperUpgradeWrapper extends UpgradeWrapperBase<HopperUpgradeWrappe
 		return false;
 	}
 
-	@Override
-	public void onNeighborChange(Level level, BlockPos pos, Direction direction) {
-		if (!level.isClientSide() && (pushDirections.contains(direction) || pullDirections.contains(direction)) && needsCacheUpdate(level, pos, direction)) {
-			handlerCache.remove(direction);
+	private void discardHandlerHolder(Direction direction) {
+		ItemHandlerHolder previous = handlerCache.remove(direction);
+		if (previous != null) {
+			previous.invalidated().set(true);
 		}
 	}
 
-	private boolean needsCacheUpdate(Level level, BlockPos pos, Direction direction) {
-		ItemHandlerHolder holder = handlerCache.get(direction);
-		if (holder == null || holder.handlers().isEmpty()) {
-			return !level.getBlockState(pos).isAir();
-		} else if (holder.refreshOnEveryNeighborChange()) {
-			return true;
-		}
-
-		for (ItemHandlerTarget handler : holder.handlers()) {
-			if (handler.getCapability() == null) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	public void updateCacheOnSide(Level level, BlockPos pos, Direction direction) {
-		if (!level.isLoaded(pos) || !level.isLoaded(pos.relative(direction)) || !(level instanceof ServerLevel serverLevel)) {
-			handlerCache.remove(direction);
-			return;
-		}
-
-		ItemHandlerHolder itemHandlers = getItemHandlerHolder(level, pos, direction, serverLevel);
-		handlerCache.put(direction, itemHandlers);
-	}
-
-	private ItemHandlerHolder getItemHandlerHolder(Level level, BlockPos pos, Direction direction, ServerLevel serverLevel) {
-		WeakReference<IStorageWrapper> storageWrapperRef = new WeakReference<>(storageWrapper);
+	private ItemHandlerHolder createItemHandlerHolder(ServerLevel level, BlockPos pos, Direction direction, BlockState storageState) {
+		AtomicBoolean invalidated = new AtomicBoolean(false);
+		WeakReference<UpgradeHandler> upgradeHandlerRef = new WeakReference<>(storageWrapper.getUpgradeHandler());
 		BooleanSupplier validityCheck = () -> {
-			IStorageWrapper sw = storageWrapperRef.get();
-			if (sw != null) {
-				return sw.getUpgradeHandler().getSlotWrappers().containsValue(this);
-			}
-			return false;
+			UpgradeHandler upgradeHandler = upgradeHandlerRef.get();
+			return !invalidated.get() && upgradeHandler != null && upgradeHandler.isWrapperActive(this);
 		};
 
-		BlockState storageState = level.getBlockState(pos);
+		List<ItemHandlerTarget> itemHandlerTargets = new ArrayList<>();
+		for (ItemHandlerLocation location : getItemHandlerLocations(level, pos, direction, storageState)) {
+			BlockPos targetPos = location.controllerPos().orElse(location.adjacentPos());
+			BlockCapabilityCache<ResourceHandler<ItemResource>, Direction> inputObservationCache = location.controllerPos().isPresent()
+					? BlockCapabilityCache.create(Capabilities.Item.BLOCK, level, location.adjacentPos(), direction.getOpposite(), validityCheck,
+							() -> invalidated.set(true))
+					: null;
+			itemHandlerTargets.add(new ItemHandlerTarget(
+					BlockCapabilityCache.create(Capabilities.Item.BLOCK, level, targetPos, direction.getOpposite(), validityCheck, () -> invalidated.set(true)),
+					inputObservationCache, location.controllerPos().isPresent()));
+		}
+		return new ItemHandlerHolder(itemHandlerTargets, level, pos.immutable(), storageState, invalidated);
+	}
+
+	private List<ItemHandlerLocation> getItemHandlerLocations(Level level, BlockPos pos, Direction direction, BlockState storageState) {
 		List<BlockPos> offsetPositions = storageState.getBlock() instanceof StorageBlockBase storageBlock
 				? storageBlock.getNeighborPos(storageState, pos, direction)
 				: List.of(pos.relative(direction));
 
-		List<ItemHandlerTarget> itemHandlerTargets = new ArrayList<>();
-
-		AtomicBoolean refreshOnEveryNeighborChange = new AtomicBoolean(false);
-		offsetPositions.forEach(offsetPos -> {
-			Optional<BlockPos> controllerPos = level.getBlockEntity(offsetPos, ModBlocks.STORAGE_INPUT_BLOCK_ENTITY_TYPE.get())
-					.flatMap(storageInputBlockEntity -> {
-						refreshOnEveryNeighborChange.set(true);
-						return storageInputBlockEntity.getControllerPos();
-					});
-			BlockPos targetPos = controllerPos.orElse(offsetPos);
-
-			itemHandlerTargets.add(new ItemHandlerTarget(BlockCapabilityCache.create(Capabilities.Item.BLOCK, serverLevel, targetPos, direction.getOpposite(),
-					validityCheck, () -> handlerCache.remove(direction)), controllerPos.isPresent()));
-		});
-		return new ItemHandlerHolder(itemHandlerTargets, refreshOnEveryNeighborChange.get());
+		return offsetPositions.stream().map(offsetPos -> {
+			Optional<StorageInputBlockEntity> storageInput = level.isLoaded(offsetPos)
+					? level.getBlockEntity(offsetPos, ModBlocks.STORAGE_INPUT_BLOCK_ENTITY_TYPE.get())
+					: Optional.empty();
+			return new ItemHandlerLocation(offsetPos, storageInput.flatMap(StorageInputBlockEntity::getControllerPos));
+		}).toList();
 	}
 
 	private boolean runOnItemHandlers(Level level, BlockPos pos, Direction direction, Predicate<List<ResourceHandler<ItemResource>>> run,
@@ -246,13 +220,22 @@ public class HopperUpgradeWrapper extends UpgradeWrapperBase<HopperUpgradeWrappe
 	@Nullable
 	private ItemHandlerHolder getItemHandlerHolder(Level level, BlockPos pos, Direction direction, boolean useCache) {
 		if (useCache) {
-			if (!handlerCache.containsKey(direction)) {
-				updateCacheOnSide(level, pos, direction);
+			if (!(level instanceof ServerLevel serverLevel) || !level.isLoaded(pos) || !level.isLoaded(pos.relative(direction))) {
+				discardHandlerHolder(direction);
+				return null;
 			}
-			return handlerCache.get(direction);
+			BlockState storageState = level.getBlockState(pos);
+			ItemHandlerHolder holder = handlerCache.get(direction);
+			if (holder == null || holder.invalidated().get() || holder.level() != level || !holder.storagePos().equals(pos)
+					|| holder.storageState() != storageState) {
+				discardHandlerHolder(direction);
+				holder = createItemHandlerHolder(serverLevel, pos, direction, storageState);
+				handlerCache.put(direction, holder);
+			}
+			return holder;
 		}
 
-		return getItemHandlerHolder(level, pos, direction, (ServerLevel) level);
+		return createItemHandlerHolder((ServerLevel) level, pos, direction, level.getBlockState(pos));
 	}
 
 	public ContentsFilterLogic getInputFilterLogic() {
@@ -319,17 +302,25 @@ public class HopperUpgradeWrapper extends UpgradeWrapperBase<HopperUpgradeWrappe
 
 	private static class ItemHandlerTarget {
 		private final BlockCapabilityCache<ResourceHandler<ItemResource>, Direction> handlerCache;
+		@Nullable
+		private final BlockCapabilityCache<ResourceHandler<ItemResource>, Direction> inputObservationCache;
 		private final boolean blockExtraction;
 		@Nullable
 		private ResourceHandler<ItemResource> noExtractHandler;
 
-		private ItemHandlerTarget(BlockCapabilityCache<ResourceHandler<ItemResource>, Direction> handlerCache, boolean blockExtraction) {
+		private ItemHandlerTarget(BlockCapabilityCache<ResourceHandler<ItemResource>, Direction> handlerCache,
+				@Nullable BlockCapabilityCache<ResourceHandler<ItemResource>, Direction> inputObservationCache, boolean blockExtraction) {
 			this.handlerCache = handlerCache;
+			this.inputObservationCache = inputObservationCache;
 			this.blockExtraction = blockExtraction;
 		}
 
 		@Nullable
 		private ResourceHandler<ItemResource> getCapability() {
+			if (inputObservationCache != null) {
+				// NeoForge requires a capability query before notifying us when the Input's controller link changes.
+				inputObservationCache.getCapability();
+			}
 			ResourceHandler<ItemResource> itemHandler = handlerCache.getCapability();
 			if (itemHandler == null) {
 				return null;
@@ -393,6 +384,10 @@ public class HopperUpgradeWrapper extends UpgradeWrapperBase<HopperUpgradeWrappe
 		}
 	}
 
-	private record ItemHandlerHolder(List<ItemHandlerTarget> handlers, boolean refreshOnEveryNeighborChange) {
+	private record ItemHandlerLocation(BlockPos adjacentPos, Optional<BlockPos> controllerPos) {
+	}
+
+	private record ItemHandlerHolder(List<ItemHandlerTarget> handlers, ServerLevel level, BlockPos storagePos, BlockState storageState,
+			AtomicBoolean invalidated) {
 	}
 }

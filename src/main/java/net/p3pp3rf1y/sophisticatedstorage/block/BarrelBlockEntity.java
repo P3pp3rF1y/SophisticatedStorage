@@ -58,7 +58,7 @@ public class BarrelBlockEntity extends WoodStorageBlockEntity implements IMateri
 
 	protected BarrelBlockEntity(BlockPos pos, BlockState state, BlockEntityType<? extends BarrelBlockEntity> blockEntityType) {
 		super(pos, state, blockEntityType);
-		getStorageWrapper().getRenderDataHandler().setDisplayItemsChangeListener(ri -> {
+		getStorageWrapper().getRenderDataHandler().setRenderUpdateChangeListener(ri -> {
 			WorldHelper.notifyBlockUpdate(this);
 		});
 	}

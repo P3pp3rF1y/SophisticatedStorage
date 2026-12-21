@@ -11,6 +11,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.state.properties.WoodType;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
 import net.p3pp3rf1y.sophisticatedstorage.block.WoodStorageBlockBase;
@@ -18,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,11 +29,48 @@ import java.util.Optional;
 import java.util.function.BiPredicate;
 
 public class GenericWoodStorageHelper {
+	private static final List<WoodType> VANILLA_WOOD_TYPES = List.of(WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY,
+			WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO);
 	private static final Object CACHE_LOCK = new Object();
+	@Nullable
+	private static volatile KnownWoodTypes knownWoodTypes;
 	@Nullable
 	private static volatile CacheState cacheState = null;
 
 	private GenericWoodStorageHelper() {
+	}
+
+	public static Collection<WoodType> getKnownWoodTypes() {
+		return getKnownWoodTypesByName().values();
+	}
+
+	private static Map<String, WoodType> getKnownWoodTypesByName() {
+		int registeredBlockCount = BuiltInRegistries.BLOCK.keySet().size();
+		KnownWoodTypes cached = knownWoodTypes;
+		if (cached != null && cached.registeredBlockCount() == registeredBlockCount) {
+			return cached.types();
+		}
+		Map<String, WoodType> woodTypes = new LinkedHashMap<>();
+		VANILLA_WOOD_TYPES.forEach(type -> woodTypes.put(type.name(), type));
+		// WoodType has no registry. Registered signs expose additional modded types. Signless types cannot be enumerated here.
+		// Stored wood names remain intact even when their type is not discoverable.
+		for (Block block : BuiltInRegistries.BLOCK) {
+			if (block instanceof SignBlock sign) {
+				WoodType type = sign.type();
+				woodTypes.putIfAbsent(type.name(), type);
+			}
+		}
+		Map<String, WoodType> types = Collections.unmodifiableMap(woodTypes);
+		knownWoodTypes = new KnownWoodTypes(registeredBlockCount, types);
+		return types;
+	}
+
+	@Nullable
+	public static WoodType getWoodTypeByName(String name) {
+		return getKnownWoodTypesByName().get(name);
+	}
+
+	private record KnownWoodTypes(int registeredBlockCount, Map<String, WoodType> types) {
 	}
 
 	public static boolean isCustomTexturedWood(WoodType woodType) {
@@ -105,7 +144,7 @@ public class GenericWoodStorageHelper {
 	}
 
 	private static CacheState getCacheState() {
-		int woodTypeCount = (int) WoodType.values().count();
+		int woodTypeCount = getKnownWoodTypes().size();
 		boolean itemTagsAvailable = areItemTagsAvailable();
 		CacheState currentCacheState = cacheState;
 		if (currentCacheState != null && currentCacheState.matches(woodTypeCount, itemTagsAvailable)) {
@@ -113,7 +152,8 @@ public class GenericWoodStorageHelper {
 		}
 
 		synchronized (CACHE_LOCK) {
-			woodTypeCount = (int) WoodType.values().count();
+			Collection<WoodType> woodTypes = getKnownWoodTypes();
+			woodTypeCount = woodTypes.size();
 			itemTagsAvailable = areItemTagsAvailable();
 			currentCacheState = cacheState;
 			if (currentCacheState != null && currentCacheState.matches(woodTypeCount, itemTagsAvailable)) {
@@ -125,7 +165,7 @@ public class GenericWoodStorageHelper {
 			Map<Item, WoodType> discoveredSlabItems = new HashMap<>();
 			WoodItemCandidates candidates = getBlockItemCandidates();
 
-			WoodType.values().filter(woodType -> !isCustomTexturedWood(woodType))
+			woodTypes.stream().filter(woodType -> !isCustomTexturedWood(woodType))
 					.forEach(woodType -> findGenericWoodInfo(woodType, candidates.planks(), candidates.slabs()).ifPresent(info -> {
 						discoveredWoods.put(woodType, info);
 						discoveredPlankItems.put(info.planks().asItem(), woodType);

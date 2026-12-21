@@ -2,7 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
@@ -52,7 +52,6 @@ import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageTranslationHelper;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageSettingsContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.network.StorageOpennessPayload;
-import net.p3pp3rf1y.sophisticatedstorage.upgrades.INeighborChangeListenerUpgrade;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -471,7 +470,7 @@ public abstract class StorageBlockEntity extends BlockEntity
 	}
 
 	@Override
-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+	public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
 		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, out -> {
 			saveStorageWrapperClientData(out);
 			saveSynchronizedData(out);
@@ -908,7 +907,7 @@ public abstract class StorageBlockEntity extends BlockEntity
 		}
 	}
 
-	boolean isSecondaryLinkedStorageEndpoint(Level level) {
+	public boolean isSecondaryLinkedStorageEndpoint(Level level) {
 		return storageWrapper.getLinkedStorageEndpointRole().map(role -> role == LinkedStorageEndpointRole.SECONDARY)
 				.orElseGet(() -> linkedStorageEndpoint != null && level instanceof ServerLevel serverLevel && !LinkedStorageGroupsSavedData.get(serverLevel)
 						.manager().isPrimaryEndpoint(linkedStorageEndpoint.groupId(), linkedStorageEndpoint.endpointId()));
@@ -1137,38 +1136,6 @@ public abstract class StorageBlockEntity extends BlockEntity
 		showUpgrades = !showUpgrades;
 		setChanged();
 		WorldHelper.notifyBlockUpdate(this);
-	}
-
-	public void onNeighborChange(BlockPos neighborPos) {
-		if (linkedStorageEndpoint != null && (!(level instanceof ServerLevel serverLevel) || !LinkedStorageGroupsSavedData.get(serverLevel).manager()
-				.isPrimaryEndpoint(linkedStorageEndpoint.groupId(), linkedStorageEndpoint.endpointId()))) {
-			return;
-		}
-		Direction direction = getNeighborDirection(neighborPos);
-		if (direction == null) {
-			return;
-		}
-		if (storageWrapper.isUpgradeHandlerInitializing()) {
-			return;
-		}
-		storageWrapper.getUpgradeHandler().getWrappersThatImplement(INeighborChangeListenerUpgrade.class)
-				.forEach(upgrade -> upgrade.onNeighborChange(level, worldPosition, direction));
-	}
-
-	@Nullable
-	protected Direction getNeighborDirection(BlockPos neighborPos) {
-		Direction direction = null;
-		int normalX = Integer.signum(neighborPos.getX() - worldPosition.getX());
-		int normalY = Integer.signum(neighborPos.getY() - worldPosition.getY());
-		int normalZ = Integer.signum(neighborPos.getZ() - worldPosition.getZ());
-		for (Direction value : Direction.values()) {
-			Vec3i normal = value.getUnitVec3i();
-			if (normal.getX() == normalX && normal.getY() == normalY && normal.getZ() == normalZ) {
-				direction = value;
-				break;
-			}
-		}
-		return direction;
 	}
 
 	@SuppressWarnings("unused") // parameter used in override

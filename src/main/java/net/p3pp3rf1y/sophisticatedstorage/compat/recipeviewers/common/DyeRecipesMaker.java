@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedstorage.compat.recipeviewers.common;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -113,8 +114,8 @@ public class DyeRecipesMaker {
 
 			ItemStack result = new ItemStack(block);
 			if (result.getItem() instanceof ITintableBlockItem tintableBlockItem) {
-				tintableBlockItem.setMainColor(result, DyeColor.YELLOW.getTextureDiffuseColor());
-				tintableBlockItem.setAccentColor(result, DyeColor.LIME.getTextureDiffuseColor());
+				tintableBlockItem.setMainColor(result, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.YELLOW));
+				tintableBlockItem.setAccentColor(result, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.LIME));
 			}
 			Identifier id = Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID,
 					getSubtypeInterpreter.apply(result).map(i -> i.getRegistrySanitizedItemString(result)).orElse("multiple_color"));
@@ -132,8 +133,8 @@ public class DyeRecipesMaker {
 			for (DyeColor color : DyeColor.values()) {
 				ItemStack result = new ItemStack(block);
 				if (result.getItem() instanceof ITintableBlockItem tintableBlockItem) {
-					tintableBlockItem.setMainColor(result, color.getTextureDiffuseColor());
-					tintableBlockItem.setAccentColor(result, color.getTextureDiffuseColor());
+					tintableBlockItem.setMainColor(result, CommonColors.TEXTURE_TINT_COLORS.pick(color));
+					tintableBlockItem.setAccentColor(result, CommonColors.TEXTURE_TINT_COLORS.pick(color));
 				}
 				variants.add(new DyeVariantPair(new ItemStack(dyeItem(color)), result));
 			}

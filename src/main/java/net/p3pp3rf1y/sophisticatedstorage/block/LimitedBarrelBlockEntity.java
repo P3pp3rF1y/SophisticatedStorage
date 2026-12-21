@@ -8,6 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.CommonColors;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -166,7 +167,7 @@ public class LimitedBarrelBlockEntity extends BarrelBlockEntity implements ICoun
 	}
 
 	public int getSlotColor(int slot) {
-		return slotColors.getOrDefault(slot, DyeColor.WHITE).getTextColor();
+		return CommonColors.TEXTURE_TINT_COLORS.pick(slotColors.getOrDefault(slot, DyeColor.WHITE));
 	}
 
 	public boolean depositItem(Player player, InteractionHand hand, ItemStack stackInHand, int slot) {

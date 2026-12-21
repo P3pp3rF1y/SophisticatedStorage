@@ -330,11 +330,14 @@ public abstract class BarrelUnbakedModelBase implements UnbakedModel {
 
 	public BarrelBlockStateModelBase bakeBlockStateModel(ModelBaker baker, ResolvedModel resolvedModel, ModelState modelState) {
 		updateDefinitionsFromParents(baker);
-		copyAndResolveTextures(woodModelPartDefinitions, woodPartitionedModelPartDefinitions);
+		Map<String, Map<BarrelModelPart, BarrelModelPartDefinition>> partitionedModelPartDefinitions = woodPartitionedModelPartDefinitions.entrySet().stream()
+				.collect(Collectors.toMap(Map.Entry::getKey,
+						entry -> entry.getValue().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, part -> part.getValue().copy()))));
+		copyAndResolveTextures(woodModelPartDefinitions, partitionedModelPartDefinitions);
 
 		Map<String, Map<BarrelModelPart, ResolvedModel>> resolvedWoodModelParts = createUnbakedWoodModelParts(woodModelPartDefinitions, baker, resolvedModel);
-		Map<String, Map<BarrelModelPart, ResolvedModel>> resolvedWoodPartitionedModelParts = createUnbakedWoodModelParts(woodPartitionedModelPartDefinitions,
-				baker, resolvedModel);
+		Map<String, Map<BarrelModelPart, ResolvedModel>> resolvedWoodPartitionedModelParts = createUnbakedWoodModelParts(partitionedModelPartDefinitions, baker,
+				resolvedModel);
 		Map<DynamicBarrelBakingData.DynamicPart, ResolvedModel> resolvedDynamicPartModels = createUnbakedDynamicPartModels(baker);
 
 		Map<String, Map<BarrelModelPart, QuadCollection>> woodModelParts = bakeWoodModelParts(baker, modelState, resolvedWoodModelParts);

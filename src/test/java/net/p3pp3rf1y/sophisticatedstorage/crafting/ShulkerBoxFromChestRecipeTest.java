@@ -171,7 +171,7 @@ class ShulkerBoxFromChestRecipeTest {
 		chest.set(ModCoreDataComponents.ACCENT_COLOR, 0x654321);
 		chest.set(ModDataComponents.LOCKED, true);
 		chest.set(ModDataComponents.PACKED, true);
-		chest.set(ModDataComponents.WOOD_TYPE, WoodType.SPRUCE);
+		chest.set(ModDataComponents.WOOD_TYPE, WoodType.SPRUCE.name());
 		chest.set(ModDataComponents.DOUBLE_CHEST, false);
 		return chest;
 	}

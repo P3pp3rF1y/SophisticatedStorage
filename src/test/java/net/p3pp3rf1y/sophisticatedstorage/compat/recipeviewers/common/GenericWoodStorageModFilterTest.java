@@ -60,6 +60,7 @@ class GenericWoodStorageModFilterTest {
 			woods = mockStatic(GenericWoodStorageHelper.class, CALLS_REAL_METHODS);
 			woods.when(GenericWoodStorageHelper::getGenericWoodTypes).thenReturn(List.of(genericWood));
 			woods.when(() -> GenericWoodStorageHelper.getGenericWoodInfo(genericWood)).thenReturn(Optional.of(info));
+			woods.when(() -> GenericWoodStorageHelper.getWoodTypeByName(genericWood.name())).thenReturn(genericWood);
 		}
 
 		@AfterEach
@@ -132,6 +133,8 @@ class GenericWoodStorageModFilterTest {
 			recipe = createRecipe(defaultResult);
 			woods = mockStatic(GenericWoodStorageHelper.class);
 			woods.when(() -> GenericWoodStorageHelper.getWoodTypeForPlanks(planks)).thenReturn(Optional.of(WoodType.BIRCH));
+			woods.when(() -> GenericWoodStorageHelper.getWoodTypeByName(WoodType.SPRUCE.name())).thenReturn(WoodType.SPRUCE);
+			woods.when(() -> GenericWoodStorageHelper.getWoodTypeByName(WoodType.BIRCH.name())).thenReturn(WoodType.BIRCH);
 		}
 
 		@AfterEach

@@ -2,7 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
@@ -448,7 +449,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		}
 		TankStorageWrapper storage = getStorageWrapper();
 		FluidStack fluid = storage.getTankFluidHandler().getFluidInTank(0);
-		int emission = packed || fluid.isEmpty() ? 0 : fluid.getFluidType().getLightLevel(fluid);
+		int emission = packed || fluid.isEmpty() ? 0 : fluid.getFluid().getLightEmission();
 		int capacity = storage.getCapacity();
 		boolean changed = false;
 		for (int index = 0; index < height; index++) {
@@ -456,7 +457,8 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 			AuxiliaryLightManager lights = level.getAuxLightManager(pos);
 			if (lights != null) {
 				boolean occupied = emission > 0 && TankFluidPartition
-						.split(height, index, capacity, Math.min(capacity, fluid.getAmount()), fluid.getFluidType().isLighterThanAir()).dropped() > 0;
+						.split(height, index, capacity, Math.min(capacity, fluid.getAmount()), fluid.typeHolder().is(Tags.Fluids.LIGHTER_THAN_AIR))
+						.dropped() > 0;
 				int value = occupied ? emission : 0;
 				if (lights.getLightAt(pos) != value) {
 					lights.setLightAt(pos, value);
@@ -481,7 +483,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		TankStorageWrapper wrapper = getLocalWrapper();
 		FluidStack fluid = wrapper.getTankFluidHandler().getFluidInTank(0);
 		return TankSplitPlan.create(getTier(), height, brokenPos.getY() - worldPosition.getY(), wrapper.getCapacity(), fluid.getAmount(),
-				!fluid.isEmpty() && fluid.getFluidType().isLighterThanAir(), getUpgradeStacks(wrapper));
+				!fluid.isEmpty() && fluid.typeHolder().is(Tags.Fluids.LIGHTER_THAN_AIR), getUpgradeStacks(wrapper));
 	}
 	@Override
 	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
@@ -752,7 +754,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		updateFluidLighting();
 	}
 	@Override
-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+	public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
 		CompoundTag tag = super.getUpdateTag(registries);
 		if (!isPrimary()) {
 			return tag;

@@ -2,6 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
@@ -53,7 +54,7 @@ public final class MovingTankContents {
 		FluidStack fluid = original.getTankFluidHandler().getFluidInTank(0);
 		int retainedAmount = Math.min(fluid.getAmount(), original.getCapacity());
 		int amount = 0;
-		boolean gaseous = !fluid.isEmpty() && fluid.getFluidType().isLighterThanAir();
+		boolean gaseous = !fluid.isEmpty() && fluid.typeHolder().is(Tags.Fluids.LIGHTER_THAN_AIR);
 		for (int segment = firstSegment; segment < firstSegment + height; segment++) {
 			amount += TankFluidPartition.split(originalHeight, segment, original.getCapacity(), retainedAmount, gaseous).dropped();
 		}

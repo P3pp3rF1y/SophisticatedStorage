@@ -8,6 +8,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.p3pp3rf1y.sophisticatedcore.api.InventoryLayout;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.SortBy;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageEndpointProvider;
@@ -24,6 +25,7 @@ import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public class StorageLinkedStorageHostWrapper extends StorageWrapper
@@ -33,6 +35,8 @@ public class StorageLinkedStorageHostWrapper extends StorageWrapper
 			IJukeboxPlaybackLocationProvider {
 	public static final Identifier FACTORY_ID = SophisticatedStorage.getIdentifier("storage");
 	static final String STANDARD_COMPATIBILITY_KEY = "standard";
+	private static final Set<String> PREVIEW_STORAGE_TYPES = Set.of(BarrelBlockEntity.STORAGE_TYPE, ChestBlockEntity.STORAGE_TYPE,
+			ShulkerBoxBlockEntity.STORAGE_TYPE, LimitedBarrelBlockEntity.STORAGE_TYPE);
 
 	private final ILinkedStorageContents contents;
 	private StorageLinkedStorageVirtualCarrier virtualCarrier;
@@ -42,15 +46,41 @@ public class StorageLinkedStorageHostWrapper extends StorageWrapper
 	private final LinkedStorageEndpointRole linkedStorageEndpointRole;
 
 	public static StorageLinkedStorageHostWrapper create(ILinkedStorageContents contents, CompoundTag virtualCarrier) {
-		return new StorageLinkedStorageHostWrapper(contents, StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier), null, null);
+		return new StorageLinkedStorageHostWrapper(contents, readVirtualCarrier(contents, virtualCarrier), null, null);
+	}
+
+	public static boolean isValidPreview(ILinkedStorageContents contents, CompoundTag virtualCarrier) {
+		return StorageLinkedStorageVirtualCarrier.decode(virtualCarrier).filter(carrier -> isValidPreviewLayout(contents, carrier)).isPresent();
 	}
 
 	public static StorageLinkedStorageHostWrapper create(ILinkedStorageContents contents, CompoundTag virtualCarrier,
 			LinkedStorageEndpointData linkedStorageEndpoint, LinkedStorageEndpointRole linkedStorageEndpointRole) {
-		return new StorageLinkedStorageHostWrapper(contents, StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier), linkedStorageEndpoint,
-				linkedStorageEndpointRole);
+		return new StorageLinkedStorageHostWrapper(contents, readVirtualCarrier(contents, virtualCarrier), linkedStorageEndpoint, linkedStorageEndpointRole);
 	}
 
+	private static StorageLinkedStorageVirtualCarrier readVirtualCarrier(ILinkedStorageContents contents, CompoundTag tag) {
+		StorageLinkedStorageVirtualCarrier carrier = StorageLinkedStorageVirtualCarrier.fromTag(tag);
+		if (contents.isDetached() && !isValidPreviewLayout(contents, carrier)) {
+			throw new IllegalArgumentException("Invalid linked storage preview policy or layout");
+		}
+		return carrier;
+	}
+
+	private static boolean isValidPreviewLayout(ILinkedStorageContents contents, StorageLinkedStorageVirtualCarrier carrier) {
+		boolean limitedBarrel = LimitedBarrelBlockEntity.STORAGE_TYPE.equals(carrier.storageType());
+		int chestMultiplier = ChestBlockEntity.STORAGE_TYPE.equals(carrier.storageType()) ? 2 : 1;
+		int maxInventorySlots = limitedBarrel ? 4 : Config.Server.StorageConfig.MAX_INVENTORY_SLOTS * chestMultiplier;
+		int maxUpgradeSlots = limitedBarrel
+				? Config.Server.LimitedBarrelConfig.MAX_UPGRADE_SLOTS
+				: Config.Server.StorageConfig.MAX_UPGRADE_SLOTS * chestMultiplier;
+		int maxMultiplier = limitedBarrel ? Config.Server.LimitedBarrelConfig.MAX_BASE_SLOT_LIMIT_MULTIPLIER : 1;
+		return PREVIEW_STORAGE_TYPES.contains(carrier.storageType()) && carrier.inventorySlots() >= 1 && carrier.inventorySlots() <= maxInventorySlots
+				&& carrier.upgradeSlots() >= 0 && carrier.upgradeSlots() <= maxUpgradeSlots
+				&& contents.contents().upgrades().stacks().size() <= carrier.upgradeSlots() && carrier.baseStackSizeMultiplier() >= 1
+				&& carrier.baseStackSizeMultiplier() <= maxMultiplier && contents.getColumnsTaken() >= 0
+				&& contents.getColumnsTaken() < InventoryLayout.getBaseColumns(carrier.inventorySlots())
+				&& contents.contents().hasValidPreviewPartitions(carrier.inventorySlots());
+	}
 	public static CompoundTag applyClientSnapshotProfile(CompoundTag virtualCarrier, Component groupName, int inventorySlots, int upgradeSlots) {
 		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier).withSnapshotProfile(groupName, inventorySlots, upgradeSlots).toTag();
 	}

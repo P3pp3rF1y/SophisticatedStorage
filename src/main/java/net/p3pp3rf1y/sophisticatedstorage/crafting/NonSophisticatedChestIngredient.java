@@ -26,12 +26,12 @@ public final class NonSophisticatedChestIngredient implements ICustomIngredient 
 
 	@Override
 	public boolean test(@Nullable ItemStack stack) {
-		return stack != null && stack.is(Tags.Items.CHESTS) && !isSophisticatedChest(stack.getItem());
+		return stack != null && stack.is(Tags.BlockItems.CHESTS.item()) && !isSophisticatedChest(stack.getItem());
 	}
 
 	@Override
 	public Stream<Holder<Item>> items() {
-		return StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(Tags.Items.CHESTS).spliterator(), false)
+		return StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(Tags.BlockItems.CHESTS.item()).spliterator(), false)
 				.filter(item -> !isSophisticatedChest(item.value()));
 	}
 

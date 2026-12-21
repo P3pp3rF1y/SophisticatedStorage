@@ -15,7 +15,7 @@ public class StorageJadePlugin implements IWailaPlugin {
 		ModBlocks.BLOCKS.getEntries().forEach(registeredBlock -> {
 			Block block = registeredBlock.get();
 			if (block instanceof WoodStorageBlockBase) {
-				registration.blockOperations().pick(registeredBlock.getKey());
+				registration.blockOperations().pick(registeredBlock.key());
 			}
 		});
 	}

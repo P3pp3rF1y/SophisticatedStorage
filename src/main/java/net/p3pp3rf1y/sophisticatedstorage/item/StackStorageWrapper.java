@@ -2,6 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.item;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -9,12 +10,17 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.ValueInput;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.util.thread.SidedThreadGroups;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
+import net.p3pp3rf1y.sophisticatedcore.api.InventoryLayout;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.StorageWrapperRepository;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
+import net.p3pp3rf1y.sophisticatedcore.util.NoopStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.util.ValueIOHelper;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
 import net.p3pp3rf1y.sophisticatedstorage.block.*;
@@ -33,12 +39,17 @@ public class StackStorageWrapper extends StorageWrapper {
 	}
 
 	private StackStorageWrapper(ItemStack storageStack, boolean preview) {
-		super(() -> () -> {
-		}, () -> {
-		}, () -> {
-		});
+		super(() -> () -> markContentsChanged(storageStack, preview), () -> {
+		}, () -> markContentsChanged(storageStack, preview));
 		this.preview = preview;
 		setStorageStack(storageStack);
+	}
+
+	private static void markContentsChanged(ItemStack stack, boolean preview) {
+		UUID uuid = stack.get(ModCoreDataComponents.STORAGE_UUID);
+		if (!preview && uuid != null) {
+			ItemContentsStorage.get().markContentsChanged(uuid);
+		}
 	}
 
 	public static StackStorageWrapper fromStack(HolderLookup.Provider registries, ItemStack stack) {
@@ -66,11 +77,67 @@ public class StackStorageWrapper extends StorageWrapper {
 		return stackStorageWrapper;
 	}
 
-	static StackStorageWrapper fromStackForPreview(HolderLookup.Provider registries, ItemStack stack) {
-		if (stack.has(ModCoreDataComponents.STORAGE_UUID) || StorageBlockEntity.getLinkedStorageEndpointData(stack).isPresent()) {
-			return fromStack(registries, stack);
+	public static IStorageWrapper fromStackForPreview(HolderLookup.Provider registries, ItemStack stack) {
+		if (FMLEnvironment.getDist().isClient() && Thread.currentThread().getThreadGroup() != SidedThreadGroups.SERVER) {
+			return StorageItemClient.getPreview(registries, stack);
 		}
-		return new StackStorageWrapper(stack, true);
+		return createPreview(registries, stack);
+	}
+
+	public static IStorageWrapper createPreview(HolderLookup.Provider registries, ItemStack stack) {
+		Optional<LinkedStorageEndpointData> endpoint = StorageBlockEntity.getLinkedStorageEndpointData(stack);
+		if (endpoint.isPresent()) {
+			UUID groupId = endpoint.get().groupId();
+			return ClientLinkedStorageContents.resolvePreviewHost(groupId).orElse(NoopStorageWrapper.INSTANCE);
+		}
+		UUID uuid = stack.get(ModCoreDataComponents.STORAGE_UUID);
+		CompoundTag metadata = new CompoundTag();
+		ContainerContents contents = new ContainerContents();
+		if (uuid != null) {
+			ItemContentsStorage data = ItemContentsStorage.get();
+			metadata = data.findAdditionalBeData(uuid).flatMap(tag -> tag.getCompound(StorageBlockEntity.STORAGE_WRAPPER)).orElseGet(CompoundTag::new);
+			contents = data.findContents(uuid).orElseGet(ContainerContents::new);
+		}
+		int defaultInventorySlots = StorageBlockItem.getDefaultNumberOfInventorySlots(stack);
+		int defaultUpgradeSlots = StorageBlockItem.getDefaultNumberOfUpgradeSlots(stack);
+		int storedInventorySlots = stack.getOrDefault(ModCoreDataComponents.NUMBER_OF_INVENTORY_SLOTS, defaultInventorySlots);
+		int storedUpgradeSlots = stack.getOrDefault(ModCoreDataComponents.NUMBER_OF_UPGRADE_SLOTS, defaultUpgradeSlots);
+		if (!isValidLayoutField(metadata, NUMBER_OF_INVENTORY_SLOTS) || !isValidLayoutField(metadata, NUMBER_OF_UPGRADE_SLOTS)
+				|| !isValidLayoutField(metadata, "columnsTaken")) {
+			return NoopStorageWrapper.INSTANCE;
+		}
+		int declaredInventorySlots = metadata.getInt(NUMBER_OF_INVENTORY_SLOTS).orElse(storedInventorySlots);
+		int declaredUpgradeSlots = metadata.getInt(NUMBER_OF_UPGRADE_SLOTS).orElse(storedUpgradeSlots);
+		int inventorySlots = Math.max(declaredInventorySlots, defaultInventorySlots);
+		int upgradeSlots = Math.max(declaredUpgradeSlots, defaultUpgradeSlots);
+		int columnsTaken = metadata.getInt("columnsTaken").orElse(0);
+		if (!isValidPreviewLayout(stack, storedInventorySlots, storedUpgradeSlots, columnsTaken)
+				|| !isValidPreviewLayout(stack, declaredInventorySlots, declaredUpgradeSlots, columnsTaken)
+				|| !isValidPreviewLayout(stack, inventorySlots, upgradeSlots, columnsTaken) || contents.upgrades().stacks().size() > declaredUpgradeSlots
+				|| !contents.hasValidPreviewPartitions(inventorySlots)) {
+			return NoopStorageWrapper.INSTANCE;
+		}
+		StackStorageWrapper wrapper = new StackStorageWrapper(stack.copy(), true);
+		metadata = metadata.copy();
+		metadata.remove(CONTENTS);
+		wrapper.deserialize(ValueIOHelper.inputFromCompoundTag(registries, metadata));
+		wrapper.loadCanonicalData(contents.copy(), inventorySlots, upgradeSlots, columnsTaken);
+		wrapper.contentsUuid = uuid;
+		return wrapper;
+	}
+
+	private static boolean isValidLayoutField(CompoundTag metadata, String key) {
+		return !metadata.contains(key) || metadata.get(key) instanceof IntTag;
+	}
+
+	private static boolean isValidPreviewLayout(ItemStack stack, int inventorySlots, int upgradeSlots, int columnsTaken) {
+		Block block = Block.byItem(stack.getItem());
+		boolean limited = block instanceof LimitedBarrelBlock;
+		int chestMultiplier = block instanceof ChestBlock ? 2 : 1;
+		int maxInventorySlots = limited ? 4 : Config.Server.StorageConfig.MAX_INVENTORY_SLOTS * chestMultiplier;
+		int maxUpgradeSlots = limited ? Config.Server.LimitedBarrelConfig.MAX_UPGRADE_SLOTS : Config.Server.StorageConfig.MAX_UPGRADE_SLOTS * chestMultiplier;
+		return inventorySlots >= 1 && inventorySlots <= maxInventorySlots && upgradeSlots >= 0 && upgradeSlots <= maxUpgradeSlots && columnsTaken >= 0
+				&& columnsTaken < InventoryLayout.getBaseColumns(inventorySlots);
 	}
 
 	public void ensureContentsUuid() {
@@ -109,8 +176,22 @@ public class StackStorageWrapper extends StorageWrapper {
 		super.setContentsUuid(contentsUuid);
 		if (contentsUuid != null) {
 			storageStack.set(ModCoreDataComponents.STORAGE_UUID, contentsUuid);
+			if (!preview) {
+				StorageWrapperRepository.registerStorageWrapper(contentsUuid, this);
+			}
 			onContentsUpdated();
 		}
+	}
+
+	@Override
+	public void onContentsUpdated() {
+		if (!preview && storageStack != null && contentsUuid != null && !storageStack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)) {
+			UUID uuid = contentsUuid;
+			ItemContentsStorage.get().findContents(uuid)
+					.ifPresent(contents -> loadCanonicalData(contents, numberOfInventorySlots, numberOfUpgradeSlots, getColumnsTaken()));
+			contentsUuid = uuid;
+		}
+		super.onContentsUpdated();
 	}
 
 	@Override
@@ -135,8 +216,8 @@ public class StackStorageWrapper extends StorageWrapper {
 
 	@Override
 	protected void save() {
-		if (contentsUuid != null) {
-			ItemContentsStorage.get().setDirty();
+		if (!preview && contentsUuid != null) {
+			ItemContentsStorage.get().markContentsChanged(contentsUuid);
 		}
 	}
 

@@ -13,7 +13,8 @@ public class DataGenerators {
 	}
 
 	public static void gatherData(GatherDataEvent.Client evt) {
-		evt.createBlockAndItemTags(BlockTagProvider::new, (packOutput, registries, blockTagProvider) -> new ItemTagProvider(packOutput, registries));
-		evt.createProvider(StorageModelProvider::new);
+		evt.addProvider(BlockTagProvider::new);
+		evt.addProvider(ItemTagProvider::new);
+		evt.addProvider(StorageModelProvider::new);
 	}
 }

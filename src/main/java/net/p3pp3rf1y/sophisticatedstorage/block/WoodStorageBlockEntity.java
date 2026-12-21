@@ -15,6 +15,7 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderDataHandler;
 import net.p3pp3rf1y.sophisticatedstorage.item.WoodStorageBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.util.GenericWoodStorageHelper;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
@@ -23,7 +24,7 @@ import java.util.Optional;
 public abstract class WoodStorageBlockEntity extends StorageBlockEntity {
 	public static final String PACKED = "packed";
 	@Nullable
-	private WoodType woodType = null;
+	private String woodTypeName = null;
 
 	private boolean packed = false;
 
@@ -34,8 +35,8 @@ public abstract class WoodStorageBlockEntity extends StorageBlockEntity {
 	@Override
 	protected void saveSynchronizedData(ValueOutput out) {
 		super.saveSynchronizedData(out);
-		if (woodType != null) {
-			out.putString("woodType", woodType.name());
+		if (woodTypeName != null) {
+			out.putString("woodType", woodTypeName);
 		}
 		out.putBoolean(PACKED, packed);
 	}
@@ -43,17 +44,25 @@ public abstract class WoodStorageBlockEntity extends StorageBlockEntity {
 	@Override
 	public void loadSynchronizedData(ValueInput in) {
 		super.loadSynchronizedData(in);
-		woodType = in.read("woodType", WoodType.CODEC)
-				.orElse(getStorageWrapper().hasMainColor() && getStorageWrapper().hasAccentColor() ? null : WoodType.ACACIA);
+		woodTypeName = in.getString("woodType")
+				.orElse(getStorageWrapper().hasMainColor() && getStorageWrapper().hasAccentColor() ? null : WoodType.ACACIA.name());
 		packed = in.getBooleanOr(PACKED, false);
 	}
 
 	public Optional<WoodType> getWoodType() {
-		return Optional.ofNullable(woodType);
+		return getWoodTypeName().map(GenericWoodStorageHelper::getWoodTypeByName);
+	}
+
+	public Optional<String> getWoodTypeName() {
+		return Optional.ofNullable(woodTypeName);
 	}
 
 	public void setWoodType(WoodType woodType) {
-		this.woodType = woodType;
+		setWoodTypeName(woodType.name());
+	}
+
+	public void setWoodTypeName(String woodTypeName) {
+		this.woodTypeName = woodTypeName;
 		if (Thread.currentThread().getThreadGroup() == SidedThreadGroups.SERVER) {
 			setChanged();
 		}
@@ -90,7 +99,7 @@ public abstract class WoodStorageBlockEntity extends StorageBlockEntity {
 
 	@Override
 	public boolean shouldDropContents() {
-		return !isPacked() && super.shouldDropContents();
+		return !isPacked() && super.shouldDropContents() && !WoodStorageBlockBase.shouldNonEmptyDropPacked(this);
 	}
 
 	@Nullable

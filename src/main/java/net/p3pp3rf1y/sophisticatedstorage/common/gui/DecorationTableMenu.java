@@ -83,7 +83,7 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
 			if (slotChangedListener != null) {
 				slotChangedListener.run();
 			}
-		}, 0, getSlot(dyeSlotRange.firstSlot()).x, getSlot(DecorationTableBlockEntity.BOTTOM_TRIM_SLOT).y);
+		}, 0, getSlot(dyeSlotRange.firstSlot()).x, getSlot(DecorationTableBlockEntity.BOTTOM_TRIM_SLOT).y, Slot.Section.CONTAINER);
 		addSlot(storageSlot);
 
 		storageSlotRange = new SlotRange(dyeSlotRange.firstSlot() + dyeSlotRange.size(), 1);
@@ -98,7 +98,7 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
 			public ItemStack removeItem(int index, int count) {
 				return index == 0 ? blockEntity.extractResult(count) : ItemStack.EMPTY;
 			}
-		}, 0, storageSlot.x + 18 + 18, storageSlot.y) {
+		}, 0, storageSlot.x + 18 + 18, storageSlot.y, Slot.Section.RESULT) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
 				return false;
@@ -147,11 +147,11 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
 		x += 44;
 
 		ItemStacksResourceHandler dyes = blockEntity.getDyes();
-		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 0, x, yOffset).setBackground(EMPTY_RED_DYE_SLOT_BACKGROUND));
+		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 0, x, yOffset, Slot.Section.CONTAINER).setBackground(EMPTY_RED_DYE_SLOT_BACKGROUND));
 		x += 18;
-		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 1, x, yOffset).setBackground(EMPTY_GREEN_DYE_SLOT_BACKGROUND));
+		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 1, x, yOffset, Slot.Section.CONTAINER).setBackground(EMPTY_GREEN_DYE_SLOT_BACKGROUND));
 		x += 18;
-		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 2, x, yOffset).setBackground(EMPTY_BLUE_DYE_SLOT_BACKGROUND));
+		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 2, x, yOffset, Slot.Section.CONTAINER).setBackground(EMPTY_BLUE_DYE_SLOT_BACKGROUND));
 		dyeSlotRange = new SlotRange(decorationSlotRange.firstSlot() + decorationSlotRange.size(), dyes.size());
 
 		return y;
@@ -163,7 +163,7 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
 			if (slotChangedListener != null) {
 				slotChangedListener.run();
 			}
-		}, slotIndex, xOffset, y).setBackground(EMPTY_MATERIAL_SLOT_BACKGROUND));
+		}, slotIndex, xOffset, y, Slot.Section.CONTAINER).setBackground(EMPTY_MATERIAL_SLOT_BACKGROUND));
 		y += 18;
 		y += yPadding;
 		return y;
@@ -175,12 +175,12 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
 
 		for (int row = 0; row < 3; ++row) {
 			for (int col = 0; col < 9; ++col) {
-				addSlot(new Slot(playerInventory, col + row * 9 + 9, playerSlotXOffset + col * 18, y + row * 18));
+				addSlot(new Slot(playerInventory, col + row * 9 + 9, playerSlotXOffset + col * 18, y + row * 18, Slot.Section.INVENTORY));
 			}
 		}
 
 		for (int col = 0; col < 9; ++col) {
-			Slot slot = new Slot(playerInventory, col, playerSlotXOffset + col * 18, y + 3 * 18 + hotbarPadding);
+			Slot slot = new Slot(playerInventory, col, playerSlotXOffset + col * 18, y + 3 * 18 + hotbarPadding, Slot.Section.HOTBAR);
 			addSlot(slot);
 		}
 

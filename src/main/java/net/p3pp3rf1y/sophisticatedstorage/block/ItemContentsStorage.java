@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-//TODO after 1.22 remove support for legacy UUID deserialization via strings
 public class ItemContentsStorage extends SavedData {
 	private static final SavedDataType<ItemContentsStorage> TYPE = new SavedDataType<>(
 			Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "item_contents_storage"), ItemContentsStorage::new,
@@ -34,6 +33,26 @@ public class ItemContentsStorage extends SavedData {
 	private final Map<UUID, ContainerContents> storageContents = new HashMap<>();
 	private final Map<UUID, CompoundTag> additionalBeData = new HashMap<>();
 	private static final ItemContentsStorage clientStorageCopy = new ItemContentsStorage();
+	private final Map<UUID, Long> contentsRevisions = new HashMap<>();
+	private long contentsRevision;
+
+	public long getContentsRevision(UUID storageUuid) {
+		return contentsRevisions.getOrDefault(storageUuid, 0L);
+	}
+
+	public void markContentsChanged(UUID storageUuid) {
+		if (this == clientStorageCopy) {
+			contentsRevisions.put(storageUuid, ++contentsRevision);
+		}
+		setDirty();
+	}
+
+	public static void clearClientContents() {
+		clientStorageCopy.storageContents.clear();
+		clientStorageCopy.additionalBeData.clear();
+		clientStorageCopy.contentsRevisions.clear();
+		clientStorageCopy.contentsRevision++;
+	}
 
 	private ItemContentsStorage(Map<UUID, ContainerContents> storageContents, Map<UUID, CompoundTag> additionalBeData) {
 		this.storageContents.putAll(storageContents);
@@ -70,35 +89,48 @@ public class ItemContentsStorage extends SavedData {
 
 	public CompoundTag getOrCreateAddtionalBeData(UUID storageUuid) {
 		return additionalBeData.computeIfAbsent(storageUuid, uuid -> {
-			setDirty();
+			markContentsChanged(uuid);
 			return new CompoundTag();
 		});
 	}
 
 	public void removeAddtionalBeData(UUID storageUuid) {
 		additionalBeData.remove(storageUuid);
-		setDirty();
+		markContentsChanged(storageUuid);
 	}
 
 	public void setAdditionalBeData(UUID storageUuid, CompoundTag contents) {
+		if (contents.equals(additionalBeData.get(storageUuid))) {
+			return;
+		}
 		additionalBeData.put(storageUuid, contents);
-		setDirty();
+		markContentsChanged(storageUuid);
 	}
 
 	public ContainerContents getOrCreateContents(UUID storageUuid) {
 		return storageContents.computeIfAbsent(storageUuid, uuid -> {
-			setDirty();
+			markContentsChanged(uuid);
 			return new ContainerContents();
 		});
 	}
 
 	public void removeContents(UUID storageUuid) {
 		storageContents.remove(storageUuid);
+		contentsRevisions.remove(storageUuid);
 		setDirty();
 	}
 
 	public void setContents(UUID storageUuid, ContainerContents contents) {
+		setContentsIfChanged(storageUuid, contents);
+	}
+
+	public boolean setContentsIfChanged(UUID storageUuid, ContainerContents contents) {
+		ContainerContents current = storageContents.get(storageUuid);
+		if (current != null && current.matches(contents)) {
+			return false;
+		}
 		storageContents.put(storageUuid, contents);
-		setDirty();
+		markContentsChanged(storageUuid);
+		return true;
 	}
 }

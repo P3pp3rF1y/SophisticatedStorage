@@ -12,6 +12,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -112,7 +113,7 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 		return additionalBeData;
 	}
 
-	private static boolean shouldNonEmptyDropPacked(WoodStorageBlockEntity wbe) {
+	static boolean shouldNonEmptyDropPacked(WoodStorageBlockEntity wbe) {
 		if (!Config.COMMON.dropPacked.get()) {
 			return false;
 		}
@@ -140,7 +141,7 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 		if (wbe.hasCustomName()) {
 			stack.set(DataComponents.CUSTOM_NAME, wbe.getCustomName());
 		}
-		wbe.getWoodType().ifPresent(n -> WoodStorageBlockItem.setWoodType(stack, n));
+		wbe.getWoodTypeName().ifPresent(n -> WoodStorageBlockItem.setWoodTypeName(stack, n));
 	}
 
 	@Override
@@ -159,15 +160,15 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 			for (DyeColor color : DyeColor.values()) {
 				ItemStack storageStack = new ItemStack(this);
 				if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
-					tintableBlockItem.setMainColor(storageStack, color.getTextureDiffuseColor());
-					tintableBlockItem.setAccentColor(storageStack, color.getTextureDiffuseColor());
+					tintableBlockItem.setMainColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
+					tintableBlockItem.setAccentColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
 				}
 				itemConsumer.accept(storageStack);
 			}
 			ItemStack storageStack = new ItemStack(this);
 			if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
-				tintableBlockItem.setMainColor(storageStack, DyeColor.YELLOW.getTextureDiffuseColor());
-				tintableBlockItem.setAccentColor(storageStack, DyeColor.LIME.getTextureDiffuseColor());
+				tintableBlockItem.setMainColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.YELLOW));
+				tintableBlockItem.setAccentColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.LIME));
 			}
 			itemConsumer.accept(storageStack);
 		}
@@ -270,7 +271,7 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 	}
 
 	protected void setRenderBlockRenderProperties(ItemStack stack, WoodStorageBlockEntity be) {
-		WoodStorageBlockItem.getWoodType(stack).ifPresent(be::setWoodType);
+		WoodStorageBlockItem.getWoodTypeName(stack).ifPresent(be::setWoodTypeName);
 		be.getStorageWrapper().setColors(StorageBlockItem.getMainColorFromComponentHolder(stack).orElse(-1),
 				StorageBlockItem.getAccentColorFromComponentHolder(stack).orElse(-1));
 		be.setUpdateBlockRender();

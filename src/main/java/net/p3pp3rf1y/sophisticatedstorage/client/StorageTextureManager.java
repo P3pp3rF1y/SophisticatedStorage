@@ -12,6 +12,7 @@ import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.WoodType;
+import net.p3pp3rf1y.sophisticatedstorage.util.GenericWoodStorageHelper;
 import org.jspecify.annotations.Nullable;
 
 import java.util.EnumMap;
@@ -52,15 +53,27 @@ public class StorageTextureManager extends SimpleJsonResourceReloadListener<Json
 			String type = definition.getType();
 			String filePath = fileName.getPath();
 			if (type.equals("chest") && filePath.endsWith(CHEST_SUFFIX)) {
-				WoodType.values().filter(wt -> wt.name().equals(filePath.substring(0, filePath.lastIndexOf(CHEST_SUFFIX)))).findFirst().ifPresent(wt -> {
-					Map<ChestType, Map<ChestMaterial, SpriteId>> chestMaterials = new EnumMap<>(ChestType.class);
-					definition.getTextures()
-							.forEach((chestTypeName, textures) -> textures.forEach((textureName, rl) -> ChestMaterial.fromString(textureName)
-									.ifPresent(cm -> chestMaterials
-											.computeIfAbsent(ChestType.valueOf(chestTypeName.toUpperCase(Locale.ROOT)), t -> new EnumMap<>(ChestMaterial.class))
-											.put(cm, new SpriteId(Sheets.CHEST_SHEET, rl)))));
-					woodChestMaterials.put(wt, chestMaterials);
-				});
+				GenericWoodStorageHelper.getKnownWoodTypes().stream().filter(wt -> wt.name().equals(filePath.substring(0, filePath.lastIndexOf(CHEST_SUFFIX))))
+						.findFirst().ifPresent(wt -> {
+							Map<ChestType, Map<ChestMaterial, SpriteId>> chestMaterials = new EnumMap<>(ChestType.class);
+							definition.getTextures()
+									.forEach(
+											(chestTypeName,
+													textures) -> textures
+															.forEach(
+																	(textureName,
+																			rl) -> ChestMaterial
+																					.fromString(
+																							textureName)
+																					.ifPresent(
+																							cm -> chestMaterials
+																									.computeIfAbsent(
+																											ChestType.valueOf(
+																													chestTypeName.toUpperCase(Locale.ROOT)),
+																											t -> new EnumMap<>(ChestMaterial.class))
+																									.put(cm, new SpriteId(Sheets.CHEST_SHEET, rl)))));
+							woodChestMaterials.put(wt, chestMaterials);
+						});
 			}
 		});
 		return fileContents;

@@ -55,11 +55,11 @@ public class SophisticatedStorage {
 	}
 
 	private static void setup(FMLCommonSetupEvent event) {
-		LinkedStorageHostFactories.register(StorageLinkedStorageHostWrapper.FACTORY_ID, StorageLinkedStorageHostWrapper::create);
+		LinkedStorageHostFactories.register(StorageLinkedStorageHostWrapper.FACTORY_ID, StorageLinkedStorageHostWrapper::create,
+				StorageLinkedStorageHostWrapper::isValidPreview);
 		LinkedStorageHostFactories.register(TankLinkedStorageHostWrapper.FACTORY_ID, TankLinkedStorageHostWrapper::create);
 		LinkedStorageEndpointAdapters.register(new StorageItemLinkedStorageEndpointAdapter());
 		LinkedStorageEndpointAdapters.register(new TankItemLinkedStorageEndpointAdapter());
-		event.enqueueWork(ModBlocks::registerDispenseBehavior);
 		event.enqueueWork(ModBlocks::registerCauldronInteractions);
 	}
 

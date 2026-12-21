@@ -1,6 +1,6 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
-import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -63,6 +63,6 @@ class TankFluidPartitionTest {
 
 		int capacity = tier.capacity(1, 1);
 
-		assertEquals(buckets[tier.ordinal()] * FluidType.BUCKET_VOLUME, capacity);
+		assertEquals(buckets[tier.ordinal()] * FluidInstance.BUCKET_VOLUME, capacity);
 	}
 }

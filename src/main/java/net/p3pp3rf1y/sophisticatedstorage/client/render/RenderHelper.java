@@ -69,8 +69,6 @@ public class RenderHelper {
 		return spriteData;
 	}
 
-	@SuppressWarnings("java:S1874")
-	// need to call deprecated getQuads here as well just in case it was overriden by mods instead of the main one
 	private static List<SpriteData> parseSpriteFromModel(BlockState blockState, @Nullable Direction direction, RandomSource rand) {
 		List<SpriteData> spriteData = new ArrayList<>();
 		@Nullable

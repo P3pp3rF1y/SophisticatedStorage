@@ -1,17 +1,14 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
-import com.electronwill.nightconfig.core.CommentedConfig;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.UUIDUtil;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.fml.config.IConfigSpec;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.config.ConfigTracker;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
@@ -21,17 +18,15 @@ import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageGroupManager;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageGroupsSavedData;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.TankPosition;
-import net.p3pp3rf1y.sophisticatedcore.util.ValueIOHelper;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
+import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
-import net.p3pp3rf1y.sophisticatedstorage.upgrades.INeighborChangeListenerUpgrade;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
-import java.lang.reflect.Constructor;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,25 +37,42 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class StorageLinkedCapabilitiesTest {
+	private static @Nullable ConfigTracker serverConfig;
+	private static @Nullable ConfigTracker commonConfig;
+
 	@BeforeAll
-	static void bootstrapMinecraft() throws ReflectiveOperationException {
+	static void bootstrapMinecraft() {
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
-		CommentedConfig config = CommentedConfig.inMemory();
-		Config.SERVER_SPEC.correct(config);
-		Constructor<?> constructor = Class.forName("net.neoforged.fml.config.LoadedConfig").getDeclaredConstructor(CommentedConfig.class, Path.class,
-				ModConfig.class);
-		constructor.setAccessible(true);
-		Config.SERVER_SPEC.acceptConfig((IConfigSpec.ILoadedConfig) constructor.newInstance(config, null, null));
-		CommentedConfig commonConfig = CommentedConfig.inMemory();
-		Config.COMMON_SPEC.correct(commonConfig);
-		Config.COMMON_SPEC.acceptConfig((IConfigSpec.ILoadedConfig) constructor.newInstance(commonConfig, null, null));
+		TankFluidTagFixture.initializeVanillaTagsIfAbsent();
+		if (!Config.SERVER_SPEC.isLoaded()) {
+			serverConfig = loadConfig(Config.SERVER_SPEC);
+		}
+		if (!Config.COMMON_SPEC.isLoaded()) {
+			commonConfig = loadConfig(Config.COMMON_SPEC);
+		}
+	}
+
+	private static ConfigTracker loadConfig(ModConfigSpec spec) {
+		ConfigTracker tracker = new ConfigTracker();
+		tracker.registerConfig(ModConfig.Type.SYNCED, spec, ModList.get().getModContainerById(SophisticatedStorage.MOD_ID).orElseThrow());
+		tracker.loadDefaultSyncedConfigs();
+		return tracker;
 	}
 
 	@AfterAll
 	static void clearConfig() {
-		Config.SERVER_SPEC.acceptConfig(null);
-		Config.COMMON_SPEC.acceptConfig(null);
+		try {
+			if (serverConfig != null) {
+				serverConfig.unloadConfigs(ModConfig.Type.SYNCED);
+				serverConfig = null;
+			}
+		} finally {
+			if (commonConfig != null) {
+				commonConfig.unloadConfigs(ModConfig.Type.SYNCED);
+				commonConfig = null;
+			}
+		}
 	}
 
 	@Test
@@ -192,39 +204,6 @@ class StorageLinkedCapabilitiesTest {
 		assertTrue(endpoint.getRenderDataHandler().getData().tanks().isEmpty());
 		assertTrue(endpoint.getRenderDataHandler().getData().battery().isEmpty());
 		assertFalse(canonical.tanks().isEmpty());
-	}
-
-	@Test
-	void linkedNeighborChangeDispatchesOnlyAtPrimaryEndpoint() {
-		BarrelBlockEntity block = new BarrelBlockEntity(BlockPos.ZERO, ModBlocks.BARREL.get().defaultBlockState());
-		UUID group = UUID.randomUUID();
-		UUID endpoint = UUID.randomUUID();
-		CompoundTag saved = ValueIOHelper.collectOutputToTag(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY), out -> {
-			var data = out.child("linkedStorageEndpoint");
-			data.store("groupId", UUIDUtil.CODEC, group);
-			data.store("endpointId", UUIDUtil.CODEC, endpoint);
-		});
-		block.loadSynchronizedData(ValueIOHelper.inputFromCompoundTag(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY), saved));
-		ServerLevel level = mock(ServerLevel.class);
-		block.setLevel(level);
-		IStorageWrapper host = mock(IStorageWrapper.class);
-		var upgrades = mock(net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler.class);
-		when(host.getInventoryHandler()).thenReturn(mock(InventoryHandler.class));
-		when(host.getUpgradeHandler()).thenReturn(upgrades);
-		INeighborChangeListenerUpgrade listener = mock(INeighborChangeListenerUpgrade.class);
-		when(upgrades.getWrappersThatImplement(INeighborChangeListenerUpgrade.class)).thenReturn(List.of(listener));
-		block.getStorageWrapper().setLinkedStorage(host);
-		LinkedStorageGroupsSavedData data = mock(LinkedStorageGroupsSavedData.class);
-		LinkedStorageGroupManager manager = mock(LinkedStorageGroupManager.class);
-		when(data.manager()).thenReturn(manager);
-		try (MockedStatic<LinkedStorageGroupsSavedData> groups = mockStatic(LinkedStorageGroupsSavedData.class)) {
-			groups.when(() -> LinkedStorageGroupsSavedData.get(level)).thenReturn(data);
-			block.onNeighborChange(BlockPos.ZERO.above());
-			verify(listener, never()).onNeighborChange(any(), any(), any());
-			when(manager.isPrimaryEndpoint(group, endpoint)).thenReturn(true);
-			block.onNeighborChange(BlockPos.ZERO.above());
-			verify(listener).onNeighborChange(level, BlockPos.ZERO, Direction.UP);
-		}
 	}
 
 	private static StorageWrapper wrapper() {

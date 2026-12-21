@@ -5,12 +5,15 @@ import com.mojang.datafixers.util.Pair;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.resources.model.cuboid.ItemTransform;
@@ -318,9 +321,9 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+	public void extractBackground(GuiGraphicsExtractor guiGraphics) {
 		extractTransparentBackground(guiGraphics);
-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
 
 		renderDyeSlotsOverlays(guiGraphics);
 	}
@@ -414,24 +417,48 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
 	}
 
 	@Override
-	public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+	public void extractContents(GuiGraphicsExtractor guiGraphics) {
+		int mouseX = guiGraphics.mouseX();
+		int mouseY = guiGraphics.mouseY();
 		updatePreviewRotation(mouseX, mouseY);
-		super.extractContents(guiGraphics, mouseX, mouseY, partialTick);
+		super.extractContents(guiGraphics);
 
 		if (colorPicker != null) {
 			extractTransparentBackground(guiGraphics);
-			colorPicker.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+			colorPicker.extractRenderState(guiGraphics);
 		}
+		extractDecorationTooltip(guiGraphics, mouseX, mouseY);
 	}
 
 	@Override
-	protected void extractSlot(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY) {
-		super.extractSlot(guiGraphics, slot, mouseX, mouseY);
+	protected void updateSlotWidgets() {
+		setSlotWidgets(menu.slots.stream().<SlotWidget>map(slot -> new SlotWidget(slot, minecraft, imageWidth, leftPos, topPos, this::getSlotTooltip) {
+			@Override
+			protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+				super.extractWidgetRenderState(graphics);
+				if (slot.isActive()) {
+					graphics.pose().pushMatrix();
+					graphics.pose().translate(getX() + 1 - slot.x, getY() + 1 - slot.y);
+					extractSlotPreview(graphics, slot);
+					graphics.pose().popMatrix();
+				}
+			}
+
+			@Override
+			protected void extractTooltipForNextRenderPass(GuiGraphicsExtractor graphics) {
+				if (colorPicker == null) {
+					super.extractTooltipForNextRenderPass(graphics);
+				}
+			}
+		}).toList());
+	}
+
+	private void extractSlotPreview(GuiGraphicsExtractor guiGraphics, Slot slot) {
 		if (slot.getItem().isEmpty() && getMenu().isSlotMaterialInherited(slot.index)) {
 			ItemStack inheritedItem = getMenu().getInheritedResource(slot.index).toStack();
 			if (!inheritedItem.isEmpty()) {
 				guiGraphics.item(inheritedItem, slot.x, slot.y, slot.x + slot.y * imageWidth);
-				guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GuiHelper.GUI_CONTROLS, slot.x, slot.y, 77, 0, 16, 16, 256, 256);
+				guiGraphics.blit(GuiPipeline.TEXTURED, GuiHelper.GUI_CONTROLS, slot.x, slot.y, 77, 0, 16, 16, 256, 256);
 			}
 		}
 		if (slot == getMenu().getStorageSlot() && slot.getItem().isEmpty()) {
@@ -453,18 +480,17 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
 	}
 
 	private static void renderStackOverlay(GuiGraphicsExtractor guiGraphics, int x, int y) {
-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GuiHelper.GUI_CONTROLS, x, y, 77, 0, 16, 16, 256, 256);
+		guiGraphics.blit(GuiPipeline.TEXTURED, GuiHelper.GUI_CONTROLS, x, y, 77, 0, 16, 16, 256, 256);
 	}
 
-	@Override
-	protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
-		List<Component> tooltip = super.getTooltipFromContainerItem(stack);
-		if (hoveredSlot == getMenu().getResultSlot() && !hoveredSlot.getItem().isEmpty() && hoveredSlot.getItem().getItem() != ModItems.PAINTBRUSH.get()) {
+	private Tooltip getSlotTooltip(Slot slot, ItemStack stack) {
+		List<Component> tooltip = new ArrayList<>(getTooltipFromItem(minecraft, stack));
+		if (slot == getMenu().getResultSlot() && stack.getItem() != ModItems.PAINTBRUSH.get()) {
 			tooltip.addAll(getResultPartsNeededTooltip());
 		} else if (!resultPartsNeededTooltip.isEmpty()) {
 			resultPartsNeededTooltip.clear();
 		}
-		return tooltip;
+		return Tooltip.createForItem(tooltip, stack);
 	}
 
 	private List<Component> getResultPartsNeededTooltip() {
@@ -550,20 +576,27 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
 		return super.mouseDragged(event, dragX, dragY);
 	}
 
-	@Override
-	protected void extractTooltip(GuiGraphicsExtractor guiGraphics, int x, int y) {
+	private void extractDecorationTooltip(GuiGraphicsExtractor guiGraphics, int x, int y) {
 		if (colorPicker != null) {
 			colorPicker.extractTooltip(this, guiGraphics, x, y);
 			return;
 		}
-
-		super.extractTooltip(guiGraphics, x, y);
 
 		renderables.forEach(renderable -> {
 			if (renderable instanceof WidgetBase widget) {
 				widget.extractTooltip(this, guiGraphics, x, y);
 			}
 		});
+	}
+
+	@Override
+	public Optional<GuiEventListener> getChildAt(double mouseX, double mouseY) {
+		for (GuiEventListener child : children()) {
+			if (!(child instanceof SlotGroup) && child.isMouseOver(mouseX, mouseY)) {
+				return Optional.of(child);
+			}
+		}
+		return super.getChildAt(mouseX, mouseY);
 	}
 
 	@Override

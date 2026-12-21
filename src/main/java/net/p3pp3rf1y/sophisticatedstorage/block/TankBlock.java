@@ -5,7 +5,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.player.Player;
@@ -18,10 +17,10 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -36,6 +35,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 import net.p3pp3rf1y.sophisticatedcore.util.WorldHelper;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
@@ -57,7 +57,7 @@ public class TankBlock extends StorageBlockBase {
 	private static final VoxelShape SINGLE_SHAPE = Shapes.or(BOTTOM_SHAPE, TOP_SHAPE);
 	private final TankTier tier;
 	public TankBlock(TankTier tier, Properties properties) {
-		super(properties.mapColor(MapColor.METAL).strength(2.5F).sound(SoundType.STONE).noOcclusion(), () -> 0, tier::upgradeSlots);
+		super(properties.mapColor(MapColor.METAL).strength(2.5F).sound(BlockSoundSets.STONE).noOcclusion(), () -> 0, tier::upgradeSlots);
 		this.tier = tier;
 		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FORM, TankForm.SINGLE).setValue(SHOW_TIER, true)
 				.setValue(PACKED, false).setValue(TICKING, false));
@@ -154,11 +154,9 @@ public class TankBlock extends StorageBlockBase {
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
 		if (!level.isClientSide()) {
 			WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).flatMap(TankBlockEntity::getPrimary).filter(primary -> !primary.isPacked())
-					.ifPresent(
-							primary -> player.openMenu(
-									new SimpleMenuProvider((id, inventory, opener) -> new TankContainerMenu(id, opener, primary.getBlockPos()),
-											primary.getMenuDisplayName()),
-									buffer -> StorageContainerMenu.writeMenuData(buffer, player, primary.getBlockPos())));
+					.ifPresent(primary -> player
+							.openMenu(new SophisticatedMenuProvider((id, inventory, opener) -> new TankContainerMenu(id, opener, primary.getBlockPos()),
+									primary.getMenuDisplayName(), buffer -> StorageContainerMenu.writeMenuData(buffer, player, primary.getBlockPos()))));
 		}
 		return InteractionResult.SUCCESS;
 	}

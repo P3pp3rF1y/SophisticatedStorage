@@ -2,6 +2,7 @@ package net.p3pp3rf1y.sophisticatedstorage.compat.recipeviewers.common;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -184,13 +185,13 @@ public class TierUpgradeRecipesMaker {
 		}
 		for (DyeColor color : DyeColor.values()) {
 			ItemStack storageStack = new ItemStack(storageBlockItem);
-			storageBlockItem.setMainColor(storageStack, color.getTextureDiffuseColor());
-			storageBlockItem.setAccentColor(storageStack, color.getTextureDiffuseColor());
+			storageBlockItem.setMainColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
+			storageBlockItem.setAccentColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(color));
 			variants.add(storageStack);
 		}
 		ItemStack storageStack = new ItemStack(storageBlockItem);
-		storageBlockItem.setMainColor(storageStack, DyeColor.YELLOW.getTextureDiffuseColor());
-		storageBlockItem.setAccentColor(storageStack, DyeColor.LIME.getTextureDiffuseColor());
+		storageBlockItem.setMainColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.YELLOW));
+		storageBlockItem.setAccentColor(storageStack, CommonColors.TEXTURE_TINT_COLORS.pick(DyeColor.LIME));
 		variants.add(storageStack);
 		return variants;
 	}

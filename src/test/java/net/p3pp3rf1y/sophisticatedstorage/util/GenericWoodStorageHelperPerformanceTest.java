@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.tags.TagLoader;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -68,9 +69,7 @@ class GenericWoodStorageHelperPerformanceTest {
 	}
 
 	private static void bindItemTags(Map<TagKey<Item>, List<Holder<Item>>> itemTags) {
-		itemRegistry.unfreeze(true);
-		itemRegistry.bindTags(itemTags);
-		itemRegistry.freeze();
+		itemRegistry.prepareTagReload(new TagLoader.LoadResult<>(itemRegistry.key(), itemTags)).apply();
 	}
 
 	private static void bindTestComponents(Item... items) {

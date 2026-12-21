@@ -205,10 +205,17 @@ public class Config {
 		}
 
 		private void clearCache() {
+			previewLayoutRevision++;
 			stackUpgrade.clearNonStackableItems();
 			compactingUpgrade.clearCache();
 			maxUpgradesPerStorage.clearCache();
 			compressionUpgrade.clearCache();
+		}
+
+		private volatile long previewLayoutRevision;
+
+		public long getPreviewLayoutRevision() {
+			return previewLayoutRevision;
 		}
 
 		private static <T> T getIfLoadedOrDefault(ModConfigSpec.ConfigValue<T> configValue) {
@@ -329,6 +336,8 @@ public class Config {
 		}
 
 		public static class StorageConfig {
+			public static final int MAX_INVENTORY_SLOTS = 180;
+			public static final int MAX_UPGRADE_SLOTS = 10;
 			public final ModConfigSpec.IntValue inventorySlotCount;
 			public final ModConfigSpec.IntValue upgradeSlotCount;
 
@@ -336,8 +345,9 @@ public class Config {
 				builder.comment(storagePrefix + " Settings").translation(StorageTranslationHelper.INSTANCE.translConfig(toConfigKey(storagePrefix)))
 						.push(storagePrefix.replace(" ", ""));
 				inventorySlotCount = builder.comment("Number of inventory slots in the storage").defineInRange("inventorySlotCount", inventorySlotCountDefault,
-						1, 180);
-				upgradeSlotCount = builder.comment("Number of upgrade slots in the storage").defineInRange("upgradeSlotCount", upgradeSlotCountDefault, 0, 10);
+						1, MAX_INVENTORY_SLOTS);
+				upgradeSlotCount = builder.comment("Number of upgrade slots in the storage").defineInRange("upgradeSlotCount", upgradeSlotCountDefault, 0,
+						MAX_UPGRADE_SLOTS);
 				builder.pop();
 			}
 
@@ -365,6 +375,8 @@ public class Config {
 		}
 
 		public static class LimitedBarrelConfig {
+			public static final int MAX_BASE_SLOT_LIMIT_MULTIPLIER = 8192;
+			public static final int MAX_UPGRADE_SLOTS = 10;
 			public final ModConfigSpec.IntValue baseSlotLimitMultiplier;
 			public final ModConfigSpec.IntValue upgradeSlotCount;
 
@@ -372,8 +384,9 @@ public class Config {
 				builder.comment(storagePrefix + " Settings").translation(StorageTranslationHelper.INSTANCE.translConfig(toConfigKey(storagePrefix)))
 						.push(storagePrefix.replace(" ", ""));
 				baseSlotLimitMultiplier = builder.comment("Multiplier that's used to calculate base slot limit").defineInRange("baseSlotLimitMultiplier",
-						baseSlotLimitMultiplierDefault, 1, 8192);
-				upgradeSlotCount = builder.comment("Number of upgrade slots in the storage").defineInRange("upgradeSlotCount", upgradeSlotCountDefault, 0, 10);
+						baseSlotLimitMultiplierDefault, 1, MAX_BASE_SLOT_LIMIT_MULTIPLIER);
+				upgradeSlotCount = builder.comment("Number of upgrade slots in the storage").defineInRange("upgradeSlotCount", upgradeSlotCountDefault, 0,
+						MAX_UPGRADE_SLOTS);
 				builder.pop();
 			}
 

@@ -26,8 +26,8 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidInstance;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -922,7 +922,7 @@ class TankStorageWrapperTest {
 		}
 		clearInvocations(player);
 		when(level.getGameTime()).thenReturn(nextTick);
-		int transferred = nextTick == 100 ? 0 : (int) Math.max(FluidType.BUCKET_VOLUME, 20 * 5 * wrapper.getStackMultiplier());
+		int transferred = nextTick == 100 ? 0 : (int) Math.max(FluidInstance.BUCKET_VOLUME, 20 * 5 * wrapper.getStackMultiplier());
 		pump.tick(player, level, BlockPos.ZERO);
 		assertEquals(1000 + transferred, wrapper.getTankFluidHandler().getFluidInTank(0).getAmount());
 		if (transferred == 0) {
@@ -957,7 +957,7 @@ class TankStorageWrapperTest {
 			fill(handler, new FluidStack(Fluids.WATER, 100000), true, true);
 		}
 		int available = Math.min(100000, wrapper.getCapacity());
-		int limit = params.ignoreLimit() ? available : Math.min(available, (int) Math.max(FluidType.BUCKET_VOLUME, 20 * 5 * wrapper.getStackMultiplier()));
+		int limit = params.ignoreLimit() ? available : Math.min(available, (int) Math.max(FluidInstance.BUCKET_VOLUME, 20 * 5 * wrapper.getStackMultiplier()));
 		int transferred = params.drain()
 				? extract(handler, FluidResource.of(Fluids.WATER), 100000, params.ignoreLimit(), params.commit())
 				: fill(handler, new FluidStack(Fluids.WATER, 100000), params.ignoreLimit(), params.commit());

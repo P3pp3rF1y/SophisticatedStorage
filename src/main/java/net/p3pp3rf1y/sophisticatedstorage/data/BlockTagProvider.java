@@ -7,14 +7,13 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.common.data.BlockTagsProvider;
-import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 
 import java.util.concurrent.CompletableFuture;
 
 public class BlockTagProvider extends BlockTagsProvider {
 	public BlockTagProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
-		super(output, registries, SophisticatedStorage.MOD_ID);
+		super(output, registries);
 	}
 
 	@Override
@@ -52,11 +51,11 @@ public class BlockTagProvider extends BlockTagsProvider {
 				key(ModBlocks.DIAMOND_CHEST.get()), key(ModBlocks.NETHERITE_CHEST.get()), key(ModBlocks.SHULKER_BOX.get()),
 				key(ModBlocks.COPPER_SHULKER_BOX.get()), key(ModBlocks.IRON_SHULKER_BOX.get()), key(ModBlocks.GOLD_SHULKER_BOX.get()),
 				key(ModBlocks.DIAMOND_SHULKER_BOX.get()), key(ModBlocks.NETHERITE_SHULKER_BOX.get()));
-		tag(Tags.Blocks.CHESTS).add(key(ModBlocks.CHEST.get()), key(ModBlocks.COPPER_CHEST.get()), key(ModBlocks.IRON_CHEST.get()),
+		tag(Tags.BlockItems.CHESTS.block()).add(key(ModBlocks.CHEST.get()), key(ModBlocks.COPPER_CHEST.get()), key(ModBlocks.IRON_CHEST.get()),
 				key(ModBlocks.GOLD_CHEST.get()), key(ModBlocks.DIAMOND_CHEST.get()), key(ModBlocks.NETHERITE_CHEST.get()));
-		tag(Tags.Blocks.BARRELS).add(key(ModBlocks.BARREL.get()), key(ModBlocks.COPPER_BARREL.get()), key(ModBlocks.IRON_BARREL.get()),
+		tag(Tags.BlockItems.BARRELS.block()).add(key(ModBlocks.BARREL.get()), key(ModBlocks.COPPER_BARREL.get()), key(ModBlocks.IRON_BARREL.get()),
 				key(ModBlocks.GOLD_BARREL.get()), key(ModBlocks.DIAMOND_BARREL.get()), key(ModBlocks.NETHERITE_BARREL.get()));
-		tag(Tags.Blocks.BARRELS_WOODEN).add(key(ModBlocks.BARREL.get()));
+		tag(Tags.BlockItems.BARRELS_WOODEN.block()).add(key(ModBlocks.BARREL.get()));
 	}
 
 	private static ResourceKey<Block> key(Block block) {
