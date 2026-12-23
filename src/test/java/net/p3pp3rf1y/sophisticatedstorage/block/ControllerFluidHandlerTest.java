@@ -2,14 +2,13 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ControllerFluidHandlerTest {
 	@ParameterizedTest
-	@EnumSource(IFluidHandler.FluidAction.class)
-	void fillPrefersMatchingBeforeEmptyAndHonorsSimulation(IFluidHandler.FluidAction action) {
+	@CsvSource({"EXECUTE, 1000, 300", "SIMULATE, 600, 0"})
+	void fillPrefersMatchingBeforeEmptyAndHonorsSimulation(IFluidHandler.FluidAction action, int expectedMatching, int expectedEmpty) {
 		TankFluidHandler empty = tank();
 		TankFluidHandler matching = tank();
 		matching.fill(new FluidStack(Fluids.WATER, 600), EXECUTE);
@@ -29,13 +28,13 @@ class ControllerFluidHandlerTest {
 		int filled = controller.fill(new FluidStack(Fluids.WATER, 700), action);
 
 		assertEquals(700, filled);
-		assertEquals(action.execute() ? 1000 : 600, matching.getFluidInTank(0).getAmount());
-		assertEquals(action.execute() ? 300 : 0, empty.getFluidInTank(0).getAmount());
+		assertEquals(expectedMatching, matching.getFluidInTank(0).getAmount());
+		assertEquals(expectedEmpty, empty.getFluidInTank(0).getAmount());
 	}
 
 	@ParameterizedTest
-	@EnumSource(IFluidHandler.FluidAction.class)
-	void drainCombinesOnlyExactIdentityAndHonorsSimulation(IFluidHandler.FluidAction action) {
+	@CsvSource({"EXECUTE, 0, 0", "SIMULATE, 300, 400"})
+	void drainCombinesOnlyExactIdentityAndHonorsSimulation(IFluidHandler.FluidAction action, int expectedFirst, int expectedSecond) {
 		TankFluidHandler plain = tank();
 		TankFluidHandler component = tank();
 		TankFluidHandler secondPlain = tank();
@@ -53,8 +52,8 @@ class ControllerFluidHandlerTest {
 
 		assertEquals(700, drained.getAmount());
 		assertTrue(FluidStack.isSameFluidSameComponents(new FluidStack(Fluids.WATER, 1), drained));
-		assertEquals(action.execute() ? 0 : 300, plain.getFluidInTank(0).getAmount());
-		assertEquals(action.execute() ? 0 : 400, secondPlain.getFluidInTank(0).getAmount());
+		assertEquals(expectedFirst, plain.getFluidInTank(0).getAmount());
+		assertEquals(expectedSecond, secondPlain.getFluidInTank(0).getAmount());
 		assertTrue(FluidStack.matches(special, component.getFluidInTank(0)));
 	}
 
@@ -99,7 +98,7 @@ class ControllerFluidHandlerTest {
 	}
 
 	private static TankFluidHandler tank() {
-		return new TankFluidHandler(() -> 1000, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
+		return TankFluidHandlerTest.create(() -> 1000, () -> false, (fluid, type) -> false, () -> {
 		}, () -> {
 		});
 	}

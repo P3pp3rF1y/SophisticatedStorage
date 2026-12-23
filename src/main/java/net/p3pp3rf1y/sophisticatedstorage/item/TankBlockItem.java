@@ -80,10 +80,13 @@ public class TankBlockItem extends BlockItem {
 	}
 
 	public static Mode getMode(ItemStack stack) {
-		return stack.getOrDefault(ModDataComponents.TANK_ITEM_MODE, Mode.PLACE_TANK);
+		return stack.getOrDefault(ModDataComponents.PACKED, false) ? Mode.PLACE_TANK : stack.getOrDefault(ModDataComponents.TANK_ITEM_MODE, Mode.PLACE_TANK);
 	}
 
 	public static void cycleMode(ItemStack stack, boolean next) {
+		if (stack.getOrDefault(ModDataComponents.PACKED, false)) {
+			return;
+		}
 		Mode[] modes = Mode.values();
 		stack.set(ModDataComponents.TANK_ITEM_MODE, modes[Math.floorMod(getMode(stack).ordinal() + (next ? 1 : -1), modes.length)]);
 	}
@@ -159,11 +162,12 @@ public class TankBlockItem extends BlockItem {
 
 	private boolean transferFluid(Level level, Player player, InteractionHand hand, BlockHitResult hit, IFluidHandlerItem handler, Mode mode) {
 		BlockPos pos = hit.getBlockPos();
-		IFluidHandler target = FluidUtil.getFluidHandler(level, pos, hit.getDirection()).orElse(null);
 		BlockState state = level.getBlockState(pos);
 		if (mode == Mode.COLLECT_FLUID) {
-			return collectFluid(level, player, pos, state, handler, target);
+			return collectFluid(level, player, pos, state, handler, FluidUtil.getFluidHandler(level, pos, hit.getDirection()).orElse(null));
 		}
+		IFluidHandler target = WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).flatMap(tank -> tank.getLiveFluidAccess(true))
+				.or(() -> FluidUtil.getFluidHandler(level, pos, hit.getDirection())).orElse(null);
 		if (target != null) {
 			return dispenseIntoContainer(level, pos, handler, target);
 		}
@@ -310,8 +314,7 @@ public class TankBlockItem extends BlockItem {
 		if (!level.isClientSide) {
 			TankBlockEntity primary = below == null ? WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).orElseThrow() : below;
 			if (below == null) {
-				primary.configureGroup(height);
-				primary.restoreStack(context.getItemInHand());
+				primary.restorePlacedStack(context.getItemInHand());
 			} else {
 				primary.extendWith(context.getItemInHand());
 			}

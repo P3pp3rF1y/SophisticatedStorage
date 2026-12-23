@@ -29,6 +29,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -114,22 +116,31 @@ class TankItemModesTest {
 		assertTrue(initial.getSiblings().contains(TankBlockItem.getModeMessage(stack)));
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void getHighlightTipChangesOnlyForModeChanges(boolean changeMode) {
+	@Test
+	void getHighlightTipChangesWhenTheModeChanges() {
 		Fixture fixture = fixture(Mode.PLACE_TANK);
 		ItemStack stack = fixture.held.get();
 		Component name = Component.literal("Portable tank");
 		Component initial = fixture.item.getHighlightTip(stack, name);
-		if (changeMode) {
-			TankBlockItem.cycleMode(stack, true);
-		} else {
-			TankItemStorageWrapper.getCapability(stack).fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
-		}
+		TankBlockItem.cycleMode(stack, true);
 
 		Component result = fixture.item.getHighlightTip(stack.copy(), name);
 
-		assertEquals(!changeMode, initial.equals(result));
+		assertNotEquals(initial, result);
+		assertTrue(result.getSiblings().contains(TankBlockItem.getModeMessage(stack)));
+	}
+
+	@Test
+	void getHighlightTipDoesNotChangeWhenFluidIsAdded() {
+		Fixture fixture = fixture(Mode.PLACE_TANK);
+		ItemStack stack = fixture.held.get();
+		Component name = Component.literal("Portable tank");
+		Component initial = fixture.item.getHighlightTip(stack, name);
+		TankItemStorageWrapper.getCapability(stack).fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
+
+		Component result = fixture.item.getHighlightTip(stack.copy(), name);
+
+		assertEquals(initial, result);
 		assertTrue(result.getSiblings().contains(TankBlockItem.getModeMessage(stack)));
 	}
 
@@ -144,10 +155,9 @@ class TankItemModesTest {
 
 		InteractionResult result = fixture.use();
 
-		assertEquals(params.success ? InteractionResult.SUCCESS : InteractionResult.FAIL, result);
-		int change = params.success ? (params.mode == Mode.COLLECT_FLUID ? 1000 : -1000) : 0;
-		assertEquals(params.held.getAmount() + change, contents(fixture).getAmount());
-		assertEquals(params.target.getAmount() - change, target.getFluidInTank(0).getAmount());
+		assertEquals(params.result, result);
+		assertEquals(params.heldAfter, contents(fixture).getAmount());
+		assertEquals(params.targetAfter, target.getFluidInTank(0).getAmount());
 		verify(fixture.level, never()).setBlock(any(), any(), anyInt());
 	}
 
@@ -155,22 +165,96 @@ class TankItemModesTest {
 		FluidStack water = new FluidStack(Fluids.WATER, 1000);
 		FluidStack differentWater = new FluidStack(Fluids.WATER, 2000);
 		differentWater.set(DataComponents.CUSTOM_DATA, CustomData.of(new CompoundTag()));
-		return Stream.of(new ContainerTransfer(Mode.COLLECT_FLUID, FluidStack.EMPTY, new FluidStack(Fluids.WATER, 3000), true),
-				new ContainerTransfer(Mode.COLLECT_FLUID, water, FluidStack.EMPTY, false),
-				new ContainerTransfer(Mode.DISPENSE_FLUID, water, FluidStack.EMPTY, true),
-				new ContainerTransfer(Mode.DISPENSE_FLUID, FluidStack.EMPTY, water, false),
-				new ContainerTransfer(Mode.COLLECT_FLUID, water, new FluidStack(Fluids.LAVA, 2000), false),
-				new ContainerTransfer(Mode.DISPENSE_FLUID, water, new FluidStack(Fluids.LAVA, 2000), false),
-				new ContainerTransfer(Mode.COLLECT_FLUID, water, differentWater, false),
-				new ContainerTransfer(Mode.DISPENSE_FLUID, water, differentWater, false));
+		return Stream.of(new ContainerTransfer(Mode.COLLECT_FLUID, FluidStack.EMPTY, new FluidStack(Fluids.WATER, 3000), InteractionResult.SUCCESS, 1000, 2000),
+				new ContainerTransfer(Mode.COLLECT_FLUID, water, FluidStack.EMPTY, InteractionResult.FAIL, 1000, 0),
+				new ContainerTransfer(Mode.DISPENSE_FLUID, water, FluidStack.EMPTY, InteractionResult.SUCCESS, 0, 1000),
+				new ContainerTransfer(Mode.DISPENSE_FLUID, FluidStack.EMPTY, water, InteractionResult.FAIL, 0, 1000),
+				new ContainerTransfer(Mode.COLLECT_FLUID, water, new FluidStack(Fluids.LAVA, 2000), InteractionResult.FAIL, 1000, 2000),
+				new ContainerTransfer(Mode.DISPENSE_FLUID, water, new FluidStack(Fluids.LAVA, 2000), InteractionResult.FAIL, 1000, 2000),
+				new ContainerTransfer(Mode.COLLECT_FLUID, water, differentWater, InteractionResult.FAIL, 1000, 2000),
+				new ContainerTransfer(Mode.DISPENSE_FLUID, water, differentWater, InteractionResult.FAIL, 1000, 2000));
 	}
 
-	private record ContainerTransfer(Mode mode, FluidStack held, FluidStack target, boolean success) {
+	@Test
+	void fillCannotAutomateAnUnconfiguredLockedPlacedTank() {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		TankBlockEntity target = lockedPlacedTank(fixture);
+		IFluidHandler automation = target.getLiveFluidAccess(false).orElseThrow();
+
+		int simulated = automation.fill(portableTankWater(), FluidAction.SIMULATE);
+
+		assertEquals(0, simulated);
+	}
+
+	@Test
+	void useDispensesExactFluidIntoAnUnconfiguredLockedPlacedTank() {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		TankBlockEntity target = lockedPlacedTank(fixture);
+		FluidStack water = portableTankWater();
+		TankItemStorageWrapper.getCapability(fixture.held.get()).fill(water, FluidAction.EXECUTE);
+
+		InteractionResult result = fixture.use();
+
+		assertEquals(InteractionResult.SUCCESS, result);
+		assertTrue(contents(fixture).isEmpty());
+		assertTrue(FluidStack.matches(water, target.getLiveFluidAccess(false).orElseThrow().getFluidInTank(0)));
+	}
+
+	@Test
+	void fillRejectsPlainWaterAfterDrainingTheFluidLearnedFromAPortableTank() {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		TankBlockEntity target = lockedPlacedTank(fixture);
+		TankItemStorageWrapper.getCapability(fixture.held.get()).fill(portableTankWater(), FluidAction.EXECUTE);
+		fixture.use();
+		IFluidHandler automation = target.getLiveFluidAccess(false).orElseThrow();
+		automation.drain(1000, FluidAction.EXECUTE);
+
+		int filled = automation.fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(automation.getFluidInTank(0).isEmpty());
+	}
+
+	@Test
+	void fillAcceptsExactWaterAfterDrainingTheFluidLearnedFromAPortableTank() {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		TankBlockEntity target = lockedPlacedTank(fixture);
+		FluidStack water = portableTankWater();
+		TankItemStorageWrapper.getCapability(fixture.held.get()).fill(water, FluidAction.EXECUTE);
+		fixture.use();
+		IFluidHandler automation = target.getLiveFluidAccess(false).orElseThrow();
+		automation.drain(1000, FluidAction.EXECUTE);
+
+		int filled = automation.fill(water, FluidAction.EXECUTE);
+
+		assertEquals(1000, filled);
+		assertTrue(FluidStack.matches(water, automation.getFluidInTank(0)));
+	}
+
+	private static TankBlockEntity lockedPlacedTank(Fixture fixture) {
+		BlockState state = ModBlocks.IRON_TANK.get().defaultBlockState();
+		TankBlockEntity target = new TankBlockEntity(POS, state);
+		target.setLevel(fixture.level);
+		RegistryAccess registries = RegistryHelper.getRegistryAccess().orElseThrow();
+		when(fixture.level.registryAccess()).thenReturn(registries);
+		when(fixture.level.getBlockEntity(POS)).thenReturn(target);
+		when(fixture.level.getBlockState(POS)).thenReturn(state);
+		target.toggleLock();
+		return target;
+	}
+
+	private static FluidStack portableTankWater() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		water.set(DataComponents.CUSTOM_NAME, Component.literal("Portable tank transfer"));
+		return water;
+	}
+
+	private record ContainerTransfer(Mode mode, FluidStack held, FluidStack target, InteractionResult result, int heldAfter, int targetAfter) {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"15500, false", "15000, true"})
-	void useCollectsAWorldSourceOnlyWhenAWholeBucketFits(int initialAmount, boolean success) {
+	@CsvSource({"15500, FAIL, false, 15500, 0", "15000, SUCCESS, true, 16000, 1"})
+	void useCollectsAWorldSourceOnlyWhenAWholeBucketFits(int initialAmount, InteractionResult expected, boolean sourceRemoved, int expectedAmount, int sounds) {
 		Fixture fixture = fixture(Mode.COLLECT_FLUID);
 		AtomicReference<BlockState> source = new AtomicReference<>(Blocks.WATER.defaultBlockState());
 		when(fixture.level.getBlockState(POS)).thenAnswer(invocation -> source.get());
@@ -184,15 +268,15 @@ class TankItemModesTest {
 
 		InteractionResult result = fixture.use();
 
-		assertEquals(success ? InteractionResult.SUCCESS : InteractionResult.FAIL, result);
-		assertEquals(success, source.get().isAir());
-		assertEquals(initialAmount + (success ? 1000 : 0), contents(fixture).getAmount());
-		verify(fixture.level, times(success ? 1 : 0)).playSound(null, POS, SoundEvents.BUCKET_FILL, SoundSource.BLOCKS, 1.0F, 1.0F);
+		assertEquals(expected, result);
+		assertEquals(sourceRemoved, source.get().isAir());
+		assertEquals(expectedAmount, contents(fixture).getAmount());
+		verify(fixture.level, times(sounds)).playSound(null, POS, SoundEvents.BUCKET_FILL, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	@ParameterizedTest
-	@CsvSource({"16000, true", "500, false"})
-	void useDispensesOnlyWholeBucketsIntoTheWorld(int initialAmount, boolean success) {
+	@CsvSource({"16000, SUCCESS, true, 15000, 1", "500, FAIL, false, 500, 0"})
+	void useDispensesOnlyWholeBucketsIntoTheWorld(int initialAmount, InteractionResult expected, boolean waterPlaced, int expectedAmount, int sounds) {
 		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
 		TankItemStorageWrapper.getCapability(fixture.held.get()).fill(new FluidStack(Fluids.WATER, initialAmount), FluidAction.EXECUTE);
 		AtomicReference<BlockState> destination = new AtomicReference<>(Blocks.AIR.defaultBlockState());
@@ -205,36 +289,51 @@ class TankItemModesTest {
 
 		InteractionResult result = fixture.use();
 
-		assertEquals(success ? InteractionResult.SUCCESS : InteractionResult.FAIL, result);
-		assertEquals(success, destination.get().is(Blocks.WATER));
-		assertEquals(initialAmount - (success ? 1000 : 0), contents(fixture).getAmount());
-		verify(fixture.level, times(success ? 1 : 0)).playSound(fixture.player, POS.above(), SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
-		verify(fixture.player, times(success ? 1 : 0)).playNotifySound(SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
+		assertEquals(expected, result);
+		assertEquals(waterPlaced, destination.get().is(Blocks.WATER));
+		assertEquals(expectedAmount, contents(fixture).getAmount());
+		verify(fixture.level, times(sounds)).playSound(fixture.player, POS.above(), SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
+		verify(fixture.player, times(sounds)).playNotifySound(SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
 		verify(fixture.level, never()).playSound(isNull(), eq(POS.above()), any(), any(), anyFloat(), anyFloat());
 	}
 
 	@ParameterizedTest
-	@CsvSource({"COLLECT_FLUID, false, true", "COLLECT_FLUID, true, true", "DISPENSE_FLUID, false, true", "DISPENSE_FLUID, true, true",
-			"COLLECT_FLUID, false, false", "DISPENSE_FLUID, true, false"})
-	void usePlaysTheMatchingContainerSoundOnlyOnSuccess(Mode mode, boolean lava, boolean success) {
-		Fixture fixture = fixture(mode);
+	@MethodSource("collectSounds")
+	void usePlaysTheMatchingSoundWhenCollectingFromAContainer(FluidStack fluid, SoundEvent sound, InteractionResult expected, int sounds) {
+		Fixture fixture = fixture(Mode.COLLECT_FLUID);
 		TankFluidHandler target = handler(8000);
-		if (success) {
-			if (mode == Mode.COLLECT_FLUID) {
-				target.fill(new FluidStack(lava ? Fluids.LAVA : Fluids.WATER, 1000), FluidAction.EXECUTE);
-			} else {
-				TankItemStorageWrapper.getCapability(fixture.held.get()).fill(new FluidStack(lava ? Fluids.LAVA : Fluids.WATER, 1000), FluidAction.EXECUTE);
-			}
-		}
+		target.fill(fluid, FluidAction.EXECUTE);
 		when(fixture.level.getCapability(Capabilities.FluidHandler.BLOCK, POS, Direction.UP)).thenReturn(target);
-		SoundEvent sound = mode == Mode.COLLECT_FLUID
-				? (lava ? SoundEvents.BUCKET_FILL_LAVA : SoundEvents.BUCKET_FILL)
-				: lava ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY;
 
 		InteractionResult result = fixture.use();
 
-		assertEquals(success ? InteractionResult.SUCCESS : InteractionResult.FAIL, result);
-		verify(fixture.level, times(success ? 1 : 0)).playSound(null, POS, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
+		assertEquals(expected, result);
+		verify(fixture.level, times(sounds)).playSound(null, POS, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
+	}
+
+	@ParameterizedTest
+	@MethodSource("dispenseSounds")
+	void usePlaysTheMatchingSoundWhenDispensingIntoAContainer(FluidStack fluid, SoundEvent sound, InteractionResult expected, int sounds) {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		TankItemStorageWrapper.getCapability(fixture.held.get()).fill(fluid, FluidAction.EXECUTE);
+		when(fixture.level.getCapability(Capabilities.FluidHandler.BLOCK, POS, Direction.UP)).thenReturn(handler(8000));
+
+		InteractionResult result = fixture.use();
+
+		assertEquals(expected, result);
+		verify(fixture.level, times(sounds)).playSound(null, POS, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
+	}
+
+	private static Stream<Arguments> collectSounds() {
+		return Stream.of(Arguments.of(new FluidStack(Fluids.WATER, 1000), SoundEvents.BUCKET_FILL, InteractionResult.SUCCESS, 1),
+				Arguments.of(new FluidStack(Fluids.LAVA, 1000), SoundEvents.BUCKET_FILL_LAVA, InteractionResult.SUCCESS, 1),
+				Arguments.of(FluidStack.EMPTY, SoundEvents.BUCKET_FILL, InteractionResult.FAIL, 0));
+	}
+
+	private static Stream<Arguments> dispenseSounds() {
+		return Stream.of(Arguments.of(new FluidStack(Fluids.WATER, 1000), SoundEvents.BUCKET_EMPTY, InteractionResult.SUCCESS, 1),
+				Arguments.of(new FluidStack(Fluids.LAVA, 1000), SoundEvents.BUCKET_EMPTY_LAVA, InteractionResult.SUCCESS, 1),
+				Arguments.of(FluidStack.EMPTY, SoundEvents.BUCKET_EMPTY_LAVA, InteractionResult.FAIL, 0));
 	}
 
 	@ParameterizedTest
@@ -333,6 +432,45 @@ class TankItemModesTest {
 		verify(fixture.level, never()).setBlock(any(), any(), anyInt());
 	}
 
+	@ParameterizedTest
+	@EnumSource(value = Mode.class, names = {"COLLECT_FLUID", "DISPENSE_FLUID"})
+	void cycleModeLeavesPackedTankWithSavedFluidModeInPlacement(Mode savedMode) {
+		Fixture fixture = fixture(savedMode);
+		ItemStack held = fixture.held.get();
+		held.set(ModDataComponents.PACKED, true);
+
+		TankBlockItem.cycleMode(held, true);
+
+		assertEquals(savedMode, held.get(ModDataComponents.TANK_ITEM_MODE));
+		assertEquals(Mode.PLACE_TANK, TankBlockItem.getMode(held));
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Mode.class, names = {"COLLECT_FLUID", "DISPENSE_FLUID"})
+	void useLeavesPackedTankWithSavedFluidModeToPlacement(Mode savedMode) {
+		Fixture fixture = fixture(savedMode);
+		ItemStack held = fixture.held.get();
+		held.set(ModDataComponents.PACKED, true);
+
+		InteractionResult result = fixture.use();
+
+		assertEquals(InteractionResult.PASS, result);
+		assertEquals(savedMode, held.get(ModDataComponents.TANK_ITEM_MODE));
+		verify(fixture.level, never()).setBlock(any(), any(), anyInt());
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Mode.class, names = {"COLLECT_FLUID", "DISPENSE_FLUID"})
+	void getCapabilityDoesNotExposePackedTanksWithSavedFluidModes(Mode savedMode) {
+		Fixture fixture = fixture(savedMode);
+		ItemStack held = fixture.held.get();
+		held.set(ModDataComponents.PACKED, true);
+
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(held);
+
+		assertNull(capability);
+	}
+
 	@Test
 	void appendHoverTextCombinesPersistedFluidAndCapacity() {
 		Fixture fixture = fixture(Mode.PLACE_TANK);
@@ -393,7 +531,7 @@ class TankItemModesTest {
 	}
 
 	private static TankFluidHandler handler(int capacity) {
-		return new TankFluidHandler(() -> capacity, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
+		return TankFluidHandlerTest.create(() -> capacity, () -> false, (fluid, type) -> false, () -> {
 		}, () -> {
 		});
 	}

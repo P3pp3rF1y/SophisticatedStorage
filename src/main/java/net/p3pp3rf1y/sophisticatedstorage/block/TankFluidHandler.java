@@ -6,8 +6,10 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidType;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
@@ -19,7 +21,8 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 	private final IntSupplier capacity;
 	private final IntSupplier maxTransfer;
 	private final Supplier<ItemStack> container;
-	private final ContentsFilteredFluidHandler lockedHandler;
+	private final BooleanSupplier locked;
+	private final FluidMemorySettingsCategory memory;
 	private final BiPredicate<FluidStack, VoidType> shouldVoid;
 	private final Runnable persist;
 	private final Runnable synchronize;
@@ -27,20 +30,27 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 	private FluidStack synchronizedContents = FluidStack.EMPTY;
 	private int synchronizedLevel = -1;
 
-	public TankFluidHandler(IntSupplier capacity, Supplier<ItemStack> container, BooleanSupplier locked, BiPredicate<FluidStack, VoidType> shouldVoid,
-			Runnable persist, Runnable synchronize) {
-		this(capacity, () -> Integer.MAX_VALUE, container, locked, shouldVoid, persist, synchronize);
-	}
-
 	public TankFluidHandler(IntSupplier capacity, IntSupplier maxTransfer, Supplier<ItemStack> container, BooleanSupplier locked,
-			BiPredicate<FluidStack, VoidType> shouldVoid, Runnable persist, Runnable synchronize) {
+			FluidMemorySettingsCategory memory, BiPredicate<FluidStack, VoidType> shouldVoid, Runnable persist, Runnable synchronize) {
 		this.capacity = capacity;
 		this.maxTransfer = maxTransfer;
 		this.container = container;
 		this.shouldVoid = shouldVoid;
 		this.persist = persist;
 		this.synchronize = synchronize;
-		lockedHandler = new ContentsFilteredFluidHandler(this, locked);
+		this.locked = locked;
+		this.memory = memory;
+	}
+
+	static IStorageFluidHandler access(Supplier<TankFluidHandler> handler, BooleanSupplier endpointLocked, boolean playerInsertion) {
+		return new Access(handler, endpointLocked, playerInsertion);
+	}
+
+	void updateLockMemory(boolean locked) {
+		FluidStack remembered = locked ? contents.isEmpty() ? memory.getRemembered().copy() : contents : FluidStack.EMPTY;
+		if (memory.setRemembered(remembered)) {
+			onContentsChanged(true);
+		}
 	}
 
 	@Override
@@ -65,7 +75,18 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 
 	@Override
 	public boolean isFluidValid(int tank, FluidStack stack) {
-		return !stack.isEmpty() && lockedHandler.matchesContents(stack) && (contents.isEmpty() || FluidStack.isSameFluidSameComponents(contents, stack));
+		return isFluidValid(stack, locked.getAsBoolean(), false);
+	}
+
+	private boolean isFluidValid(FluidStack stack, boolean locked, boolean playerInsertion) {
+		if (stack.isEmpty() || !contents.isEmpty() && !FluidStack.isSameFluidSameComponents(contents, stack)) {
+			return false;
+		}
+		SimpleFluidContent remembered = memory.getRemembered();
+		if (!remembered.isEmpty()) {
+			return remembered.isSameFluidSameComponents(stack);
+		}
+		return !locked || playerInsertion || !contents.isEmpty();
 	}
 
 	@Override
@@ -75,7 +96,11 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 
 	@Override
 	public int fill(FluidStack resource, FluidAction action, boolean ignoreInOutLimit) {
-		if (!isFluidValid(0, resource)) {
+		return fill(resource, action, ignoreInOutLimit, locked.getAsBoolean(), false);
+	}
+
+	int fill(FluidStack resource, FluidAction action, boolean ignoreInOutLimit, boolean locked, boolean playerInsertion) {
+		if (!isFluidValid(resource, locked, playerInsertion)) {
 			return 0;
 		}
 		int requested = ignoreInOutLimit ? resource.getAmount() : Math.min(resource.getAmount(), maxTransfer.getAsInt());
@@ -85,7 +110,8 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 		int filled = Math.min(requested, Math.max(0, capacity.getAsInt() - contents.getAmount()));
 		if (action.execute() && filled > 0) {
 			contents = resource.copyWithAmount(contents.getAmount() + filled);
-			onContentsChanged();
+			boolean learned = locked && playerInsertion && memory.getRemembered().isEmpty() && memory.setRemembered(resource);
+			onContentsChanged(learned);
 		}
 		return shouldVoid.test(resource, VoidType.STORAGE_OVERFLOW) || shouldVoid.test(resource, VoidType.SLOT_OVERFLOW) ? requested : filled;
 	}
@@ -114,9 +140,9 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 		}
 		int requested = ignoreInOutLimit ? maxDrain : Math.min(maxDrain, maxTransfer.getAsInt());
 		FluidStack drained = contents.copyWithAmount(Math.min(requested, contents.getAmount()));
-		if (action.execute()) {
+		if (action.execute() && !drained.isEmpty()) {
 			contents.shrink(drained.getAmount());
-			onContentsChanged();
+			onContentsChanged(false);
 		}
 		return drained;
 	}
@@ -128,7 +154,14 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 
 	@Override
 	public int fill(TagKey<Fluid> fluidTag, int maxFill, Fluid fallbackFluid, FluidAction action, boolean ignoreInOutLimit) {
-		return fill(contents.is(fluidTag) ? contents.copyWithAmount(maxFill) : new FluidStack(fallbackFluid, maxFill), action, ignoreInOutLimit);
+		return fill(fluidTag, maxFill, fallbackFluid, action, ignoreInOutLimit, locked.getAsBoolean(), false);
+	}
+
+	private int fill(TagKey<Fluid> fluidTag, int maxFill, Fluid fallbackFluid, FluidAction action, boolean ignoreInOutLimit, boolean locked,
+			boolean playerInsertion) {
+		FluidStack source = contents.isEmpty() ? memory.getRemembered().copy() : contents;
+		return fill(source.is(fluidTag) ? source.copyWithAmount(maxFill) : new FluidStack(fallbackFluid, maxFill), action, ignoreInOutLimit, locked,
+				playerInsertion);
 	}
 
 	public CompoundTag save(HolderLookup.Provider registries) {
@@ -145,13 +178,84 @@ public final class TankFluidHandler implements IStorageFluidHandler {
 		synchronizedLevel = -1;
 	}
 
-	private void onContentsChanged() {
+	private void onContentsChanged(boolean memoryChanged) {
 		persist.run();
 		int level = (int) ((long) contents.getAmount() * 256 / Math.max(1, capacity.getAsInt()));
-		if (!FluidStack.isSameFluidSameComponents(contents, synchronizedContents) || level != synchronizedLevel) {
+		if (memoryChanged || !FluidStack.isSameFluidSameComponents(contents, synchronizedContents) || level != synchronizedLevel) {
 			synchronizedContents = contents.copy();
 			synchronizedLevel = level;
 			synchronize.run();
+		}
+	}
+
+	private record Access(Supplier<TankFluidHandler> currentHandler, BooleanSupplier locked, boolean playerInsertion) implements IStorageFluidHandler {
+		private TankFluidHandler handler() {
+			return currentHandler.get();
+		}
+
+		@Override
+		public ItemStack getContainer() {
+			return handler().getContainer();
+		}
+
+		@Override
+		public int getTanks() {
+			return handler().getTanks();
+		}
+
+		@Override
+		public FluidStack getFluidInTank(int tank) {
+			return handler().getFluidInTank(tank);
+		}
+
+		@Override
+		public int getTankCapacity(int tank) {
+			return handler().getTankCapacity(tank);
+		}
+
+		@Override
+		public boolean isFluidValid(int tank, FluidStack stack) {
+			return handler().isFluidValid(stack, locked.getAsBoolean(), playerInsertion);
+		}
+
+		@Override
+		public int fill(FluidStack resource, FluidAction action) {
+			return fill(resource, action, true);
+		}
+
+		@Override
+		public int fill(FluidStack resource, FluidAction action, boolean ignoreInOutLimit) {
+			return handler().fill(resource, action, ignoreInOutLimit, locked.getAsBoolean(), playerInsertion);
+		}
+
+		@Override
+		public int fill(TagKey<Fluid> tag, int maxFill, Fluid fallbackFluid, FluidAction action, boolean ignoreInOutLimit) {
+			return handler().fill(tag, maxFill, fallbackFluid, action, ignoreInOutLimit, locked.getAsBoolean(), playerInsertion);
+		}
+
+		@Override
+		public FluidStack drain(FluidStack resource, FluidAction action) {
+			return drain(resource, action, true);
+		}
+
+		@Override
+		public FluidStack drain(FluidStack resource, FluidAction action, boolean ignoreInOutLimit) {
+			return handler().drain(resource, action, ignoreInOutLimit);
+		}
+
+		@Override
+		public FluidStack drain(int maxDrain, FluidAction action) {
+			return drain(maxDrain, action, true);
+		}
+
+		@Override
+		public FluidStack drain(int maxDrain, FluidAction action, boolean ignoreInOutLimit) {
+			return handler().drain(maxDrain, action, ignoreInOutLimit);
+		}
+
+		@Override
+		public FluidStack drain(TagKey<Fluid> tag, int maxDrain, FluidAction action, boolean ignoreInOutLimit) {
+			return handler().drain(tag, maxDrain, action, ignoreInOutLimit);
 		}
 	}
 }

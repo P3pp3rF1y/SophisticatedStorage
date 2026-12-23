@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageVirtualHost;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageSnapshotProfile;
@@ -20,6 +21,7 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 	private static final String LOCKED_TAG = "locked";
 	private final ILinkedStorageContents contents;
 	private final CompoundTag carrier;
+	private final Optional<IStorageFluidHandler> primaryFluidAccess;
 
 	public static TankLinkedStorageHostWrapper create(ILinkedStorageContents contents, CompoundTag carrier) {
 		return new TankLinkedStorageHostWrapper(contents, carrier.copy());
@@ -30,9 +32,10 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 				() -> RegistryHelper.getRegistryAccess().orElseThrow(), () -> false);
 		this.contents = contents;
 		this.carrier = carrier;
-		loadCanonicalData(contents.contents());
+		primaryFluidAccess = Optional.of(getFluidAccess(() -> carrier.getBoolean(LOCKED_TAG), false));
+		loadAuthorityData();
 		setUpgradeCachesInvalidatedHandler(contents::onHandlersInvalidated);
-		getRenderInfo().deserializeFrom(carrier.getCompound(RENDER_INFO_TAG));
+		loadInitialRenderProjection(carrier.getCompound(RENDER_INFO_TAG));
 		getRenderInfo().setRenderDataChangeListener(() -> {
 			carrier.put(RENDER_INFO_TAG, getRenderInfo().getNbt().copy());
 			contents.markVirtualCarrierDirty();
@@ -40,10 +43,23 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 		});
 	}
 
+	public void publishFluidMemoryMigration() {
+		contents.markRenderDirty();
+	}
+
+	@Override
+	public Optional<IStorageFluidHandler> getFluidHandler() {
+		return primaryFluidAccess;
+	}
+
+	void installPrimaryLock(boolean locked) {
+		carrier.putBoolean(LOCKED_TAG, locked);
+	}
+
 	@Override
 	protected void save() {
 		if (contents != null) {
-			contents.contents().merge(saveCanonicalData(new CompoundTag()));
+			attachCanonicalData(contents.contents());
 			contents.markChanged();
 		}
 	}
@@ -79,12 +95,20 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 
 	@Override
 	public void onLinkedStorageContentsChanged() {
-		loadCanonicalData(contents.contents());
+		loadAuthorityData();
 	}
 
 	@Override
 	public void onLinkedStorageLayoutChanged() {
-		loadCanonicalData(contents.contents());
+		loadAuthorityData();
+	}
+
+	private void loadAuthorityData() {
+		CompoundTag data = contents.contents();
+		loadCanonicalData(data);
+		if (!data.contains(CONTENTS_TAG)) {
+			data.put(CONTENTS_TAG, getContentsNbt());
+		}
 	}
 
 	@Override

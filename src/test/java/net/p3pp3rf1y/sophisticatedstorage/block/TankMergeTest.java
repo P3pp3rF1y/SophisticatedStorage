@@ -25,6 +25,7 @@ import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageTranslationHelper;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
+import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageTierUpgradeItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
@@ -32,7 +33,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
@@ -55,22 +55,18 @@ class TankMergeTest {
 		StorageLinkedCapabilitiesTest.clearConfig();
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void extendWithCombinesExactFluidAndKeepsTheOnlyUpgradeConfiguration(boolean lowerHasUpgrades) {
+	@Test
+	void extendWithKeepsTheLowerTanksUpgrades() {
 		try (MockedStatic<RegistryHelper> registry = registry()) {
 			TankBlockEntity primary = group(2);
 			FluidStack water = new FluidStack(Fluids.WATER, 10000);
 			water.set(DataComponents.CUSTOM_NAME, Component.literal("Matching fluid"));
 			primary.getStorageWrapper().getTankFluidHandler().fill(water, IFluidHandler.FluidAction.EXECUTE);
 			Optional<UUID> id = primary.getStorageWrapper().getContentsUuid();
+			installStackUpgradeAndPump(primary.getStorageWrapper());
 			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
 			TankItemStorageWrapper incoming = new TankItemStorageWrapper(placed);
-			TankStorageWrapper upgradeOwner = lowerHasUpgrades ? primary.getStorageWrapper() : incoming;
-			upgradeOwner.getUpgradeHandler().setStackInSlot(1, new ItemStack(ModItems.STACK_UPGRADE_TIER_1.get()));
-			upgradeOwner.getUpgradeHandler().setStackInSlot(2, new ItemStack(ModItems.PUMP_UPGRADE.get()));
-			int incomingAmount = lowerHasUpgrades ? 20000 : 40000;
-			incoming.getTankFluidHandler().fill(water.copyWithAmount(incomingAmount), IFluidHandler.FluidAction.EXECUTE);
+			incoming.getTankFluidHandler().fill(water.copyWithAmount(20000), IFluidHandler.FluidAction.EXECUTE);
 			primary.toggleLock();
 			ItemStack originalPayload = placed.copy();
 
@@ -79,7 +75,7 @@ class TankMergeTest {
 			assertEquals(3, primary.getHeight());
 			assertEquals(192000, primary.getStorageWrapper().getCapacity());
 			FluidStack merged = primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0);
-			assertEquals(10000 + incomingAmount, merged.getAmount());
+			assertEquals(30000, merged.getAmount());
 			assertTrue(FluidStack.isSameFluidSameComponents(water, merged));
 			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(0).isEmpty());
 			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(1).is(ModItems.STACK_UPGRADE_TIER_1));
@@ -88,6 +84,40 @@ class TankMergeTest {
 			assertTrue(primary.isLocked());
 			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
 		}
+	}
+
+	@Test
+	void extendWithTransfersTheIncomingTanksUpgrades() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			TankBlockEntity primary = group(2);
+			FluidStack water = new FluidStack(Fluids.WATER, 10000);
+			water.set(DataComponents.CUSTOM_NAME, Component.literal("Matching fluid"));
+			primary.getStorageWrapper().getTankFluidHandler().fill(water, IFluidHandler.FluidAction.EXECUTE);
+			Optional<UUID> id = primary.getStorageWrapper().getContentsUuid();
+			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			TankItemStorageWrapper incoming = new TankItemStorageWrapper(placed);
+			installStackUpgradeAndPump(incoming);
+			incoming.getTankFluidHandler().fill(water.copyWithAmount(40000), IFluidHandler.FluidAction.EXECUTE);
+			primary.toggleLock();
+			ItemStack originalPayload = placed.copy();
+
+			primary.extendWith(placed);
+
+			assertEquals(3, primary.getHeight());
+			assertEquals(192000, primary.getStorageWrapper().getCapacity());
+			assertTrue(FluidStack.matches(water.copyWithAmount(50000), primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(0).isEmpty());
+			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(1).is(ModItems.STACK_UPGRADE_TIER_1));
+			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(2).is(ModItems.PUMP_UPGRADE));
+			assertEquals(id, primary.getStorageWrapper().getContentsUuid());
+			assertTrue(primary.isLocked());
+			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
+		}
+	}
+
+	private static void installStackUpgradeAndPump(TankStorageWrapper wrapper) {
+		wrapper.getUpgradeHandler().setStackInSlot(1, new ItemStack(ModItems.STACK_UPGRADE_TIER_1.get()));
+		wrapper.getUpgradeHandler().setStackInSlot(2, new ItemStack(ModItems.PUMP_UPGRADE.get()));
 	}
 
 	@ParameterizedTest
@@ -115,38 +145,191 @@ class TankMergeTest {
 		}
 	}
 
-	@ParameterizedTest
-	@EnumSource(MergeCase.class)
-	void canExtendWithChecksCompatibilityWithoutMutatingEitherOwner(MergeCase mergeCase) {
+	@Test
+	void canExtendWithRejectsAnIncomingUpgradeWhenBothTanksHaveUpgrades() {
 		try (MockedStatic<RegistryHelper> registry = registry()) {
-			TankBlockEntity primary = group(1);
-			primary.getStorageWrapper().getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
-			primary.getStorageWrapper().getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.PUMP_UPGRADE.get()));
+			TankBlockEntity primary = waterTankWithPump();
 			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
 			TankItemStorageWrapper incoming = new TankItemStorageWrapper(placed);
-			switch (mergeCase) {
-				case UPGRADE_CONFLICT -> {
-					incoming.getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.STACK_UPGRADE_TIER_1.get()));
-					incoming.getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 30000), IFluidHandler.FluidAction.EXECUTE);
-				}
-				case DIFFERENT_COMPONENTS -> {
-					FluidStack water = new FluidStack(Fluids.WATER, 1000);
-					water.set(DataComponents.CUSTOM_NAME, Component.literal("Different components"));
-					incoming.getTankFluidHandler().fill(water, IFluidHandler.FluidAction.EXECUTE);
-				}
-				case DIFFERENT_FLUID -> incoming.getTankFluidHandler().fill(new FluidStack(Fluids.LAVA, 1000), IFluidHandler.FluidAction.EXECUTE);
-				case EMPTY -> placed.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.EMPTY);
-			}
+			incoming.getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.STACK_UPGRADE_TIER_1.get()));
+			incoming.getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 30000), IFluidHandler.FluidAction.EXECUTE);
 			ItemStack originalPayload = placed.copy();
 
 			boolean canExtend = primary.canExtendWith(placed);
 
-			assertEquals(mergeCase == MergeCase.EMPTY, canExtend);
-			assertEquals(1, primary.getHeight());
-			assertEquals(1000, primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
-			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(0).is(ModItems.PUMP_UPGRADE));
+			assertFalse(canExtend);
+			assertWaterTankWithPumpUnchanged(primary);
 			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
 		}
+	}
+
+	@Test
+	void canExtendWithRejectsIncomingWaterWithDifferentComponents() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			TankBlockEntity primary = waterTankWithPump();
+			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			FluidStack water = new FluidStack(Fluids.WATER, 1000);
+			water.set(DataComponents.CUSTOM_NAME, Component.literal("Different components"));
+			new TankItemStorageWrapper(placed).getTankFluidHandler().fill(water, IFluidHandler.FluidAction.EXECUTE);
+			ItemStack originalPayload = placed.copy();
+
+			boolean canExtend = primary.canExtendWith(placed);
+
+			assertFalse(canExtend);
+			assertWaterTankWithPumpUnchanged(primary);
+			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
+		}
+	}
+
+	@Test
+	void canExtendWithRejectsLavaForATankContainingWater() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			TankBlockEntity primary = waterTankWithPump();
+			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			new TankItemStorageWrapper(placed).getTankFluidHandler().fill(new FluidStack(Fluids.LAVA, 1000), IFluidHandler.FluidAction.EXECUTE);
+			ItemStack originalPayload = placed.copy();
+
+			boolean canExtend = primary.canExtendWith(placed);
+
+			assertFalse(canExtend);
+			assertWaterTankWithPumpUnchanged(primary);
+			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
+		}
+	}
+
+	@Test
+	void canExtendWithAcceptsAnEmptyTankWithoutChangingEitherOwner() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			TankBlockEntity primary = waterTankWithPump();
+			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			placed.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.EMPTY);
+			ItemStack originalPayload = placed.copy();
+
+			boolean canExtend = primary.canExtendWith(placed);
+
+			assertTrue(canExtend);
+			assertWaterTankWithPumpUnchanged(primary);
+			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
+		}
+	}
+
+	private static TankBlockEntity waterTankWithPump() {
+		TankBlockEntity primary = group(1);
+		primary.getStorageWrapper().getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		primary.getStorageWrapper().getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.PUMP_UPGRADE.get()));
+		return primary;
+	}
+
+	private static void assertWaterTankWithPumpUnchanged(TankBlockEntity primary) {
+		assertEquals(1, primary.getHeight());
+		assertTrue(FluidStack.matches(new FluidStack(Fluids.WATER, 1000), primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+		assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(0).is(ModItems.PUMP_UPGRADE));
+	}
+
+	@Test
+	void canExtendWithRejectsFluidForAnUnconfiguredLockedOwner() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			TankBlockEntity primary = group(1);
+			primary.toggleLock();
+			RegistryAccess registries = primary.getLevel().registryAccess();
+			SimpleFluidContent before = MovingTankContents.snapshot(primary, registries).get(ModDataComponents.TANK_FLUID_MEMORY);
+			ItemStack placed = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			new TankItemStorageWrapper(placed).getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+			ItemStack originalPayload = placed.copy();
+
+			boolean accepted = primary.canExtendWith(placed);
+
+			assertFalse(accepted);
+			assertEquals(SimpleFluidContent.EMPTY, before);
+			assertEquals(1, primary.getHeight());
+			assertTrue(primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).isEmpty());
+			assertEquals(SimpleFluidContent.EMPTY, MovingTankContents.snapshot(primary, registries).get(ModDataComponents.TANK_FLUID_MEMORY));
+			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
+		}
+	}
+
+	@Test
+	void canExtendWithRejectsDifferentComponentsWithoutMutatingEitherOwner() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack water = new FluidStack(Fluids.WATER, 1000);
+			water.set(DataComponents.CUSTOM_NAME, Component.literal("Remembered fluid"));
+			TankBlockEntity primary = emptyLockedOwnerRemembering(water);
+			RegistryAccess registries = primary.getLevel().registryAccess();
+			ItemStack originalOwner = MovingTankContents.snapshot(primary, registries);
+			ItemStack incoming = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			incoming.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(new FluidStack(Fluids.WATER, 1000)));
+			ItemStack originalIncoming = incoming.copy();
+
+			boolean accepted = primary.canExtendWith(incoming);
+
+			assertFalse(accepted);
+			assertEquals(1, primary.getHeight());
+			assertTrue(primary.isLocked());
+			assertTrue(primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).isEmpty());
+			assertTrue(ItemStack.isSameItemSameComponents(originalOwner, MovingTankContents.snapshot(primary, registries)));
+			assertTrue(ItemStack.isSameItemSameComponents(originalIncoming, incoming));
+		}
+	}
+
+	@Test
+	void extendWithKeepsTheLowerOwnersMemoryWhenIncomingFluidMatches() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack water = new FluidStack(Fluids.WATER, 1000);
+			water.set(DataComponents.CUSTOM_NAME, Component.literal("Remembered fluid"));
+			TankBlockEntity primary = emptyLockedOwnerRemembering(water);
+			ItemStack matching = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			matching.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(water));
+
+			primary.extendWith(matching);
+
+			assertEquals(2, primary.getHeight());
+			assertTrue(FluidStack.matches(water, primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+			assertEquals(SimpleFluidContent.copyOf(water.copyWithAmount(1)),
+					MovingTankContents.snapshot(primary, primary.getLevel().registryAccess()).get(ModDataComponents.TANK_FLUID_MEMORY));
+		}
+	}
+
+	@Test
+	void canExtendWithAcceptsTheExactRememberedFluid() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack water = new FluidStack(Fluids.WATER, 1000);
+			water.set(DataComponents.CUSTOM_NAME, Component.literal("Remembered fluid"));
+			TankBlockEntity primary = emptyLockedOwnerRemembering(water);
+			ItemStack matching = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			matching.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(water));
+
+			boolean accepted = primary.canExtendWith(matching);
+
+			assertTrue(accepted);
+		}
+	}
+
+	@Test
+	void fillAcceptsTheRememberedFluidAfterDrainingAnExtendedTank() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack water = new FluidStack(Fluids.WATER, 1000);
+			water.set(DataComponents.CUSTOM_NAME, Component.literal("Remembered fluid"));
+			TankBlockEntity primary = emptyLockedOwnerRemembering(water);
+			ItemStack matching = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			matching.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(water));
+			primary.extendWith(matching);
+			IFluidHandler handler = primary.getStorageWrapper().getFluidAccess(primary::isLocked, false);
+			handler.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+
+			int filled = handler.fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+			assertEquals(1000, filled);
+			assertTrue(FluidStack.matches(water, handler.getFluidInTank(0)));
+		}
+	}
+
+	private static TankBlockEntity emptyLockedOwnerRemembering(FluidStack fluid) {
+		TankBlockEntity primary = group(1);
+		TankFluidHandler handler = primary.getStorageWrapper().getTankFluidHandler();
+		handler.fill(fluid, IFluidHandler.FluidAction.EXECUTE);
+		primary.toggleLock();
+		handler.drain(fluid.getAmount(), IFluidHandler.FluidAction.EXECUTE);
+		return primary;
 	}
 
 	@Test
@@ -236,10 +419,6 @@ class TankMergeTest {
 			assertEquals(upperId, upper.getStorageWrapper().getContentsUuid());
 			assertSame(upper, members.get(BlockPos.ZERO.above(2)).getPrimary().orElseThrow());
 		}
-	}
-
-	private enum MergeCase {
-		UPGRADE_CONFLICT, DIFFERENT_COMPONENTS, DIFFERENT_FLUID, EMPTY
 	}
 
 	private static TankBlockEntity group(int height) {

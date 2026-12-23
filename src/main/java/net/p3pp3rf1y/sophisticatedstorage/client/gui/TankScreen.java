@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Dimension;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.GuiHelper;
@@ -21,6 +22,7 @@ import java.util.List;
 public class TankScreen<T extends StorageContainerMenuBase<?> & ITankMenu> extends StorageScreenBase<T> {
 	private static final int GAUGE_HEIGHT = 90;
 	private static final TextureBlitData ARROW = new TextureBlitData(GuiHelper.GUI_CONTROLS, new UV(97, 216), new Dimension(15, 8));
+
 	public TankScreen(T menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
 	}
@@ -42,7 +44,7 @@ public class TankScreen<T extends StorageContainerMenuBase<?> & ITankMenu> exten
 		int capacity = menu.getCapacity();
 		int x = leftPos + SLOTS_X_OFFSET;
 		int y = topPos + SLOTS_Y_OFFSET;
-		TankInventoryControl.renderTank(graphics, x, y, GAUGE_HEIGHT, fluid, capacity);
+		TankInventoryControl.renderTank(graphics, x, y, GAUGE_HEIGHT, fluid, capacity, menu.getRememberedFluid());
 		graphics.drawString(font, fluid.isEmpty() ? Component.translatable(StorageTranslationHelper.INSTANCE.translGui("tank.empty")) : fluid.getHoverName(),
 				x + 24, y + 2, 0x404040, false);
 		graphics.drawString(font,
@@ -82,6 +84,10 @@ public class TankScreen<T extends StorageContainerMenuBase<?> & ITankMenu> exten
 				tooltip.add(fluid.getHoverName());
 			}
 			tooltip.add(FluidTooltipHelper.getContentsTooltip(fluid, menu.getCapacity()));
+			SimpleFluidContent remembered = menu.getRememberedFluid();
+			if (!remembered.isEmpty()) {
+				tooltip.add(Component.translatable(StorageTranslationHelper.INSTANCE.translGui("tank.memorized"), remembered.copy().getHoverName()));
+			}
 			graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
 		}
 	}

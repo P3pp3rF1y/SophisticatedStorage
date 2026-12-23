@@ -20,6 +20,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageSavedData;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
@@ -174,9 +175,39 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 
 	public void setStorageItem(ItemStack storageItem) {
 		if (storageItem.getItem() instanceof TankBlockItem && getLevel() instanceof ServerLevel serverLevel) {
-			TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(serverLevel, storageItem);
+			installServerTankStorage(serverLevel, storageItem);
+		} else {
+			setSyncedStorageStack(storageItem);
+			resetStorageStackCaches();
 		}
+	}
+
+	protected void attachServerTankStorage(ServerLevel serverLevel) {
+		ItemStack storageItem = getSyncedStorageStack();
+		if (storageItem.getItem() instanceof TankBlockItem) {
+			installServerTankStorage(serverLevel, storageItem);
+		}
+	}
+
+	private void installServerTankStorage(ServerLevel serverLevel, ItemStack storageItem) {
+		TankLinkedStorageHostWrapper migratedHost = null;
+		if (isLocked(storageItem) && !WoodStorageBlockItem.isPacked(storageItem)) {
+			if (!StorageBlockEntity.hasLinkedStorageEndpoint(storageItem)) {
+				storageItem = TankItemContents.withLegacyFluidMemory(storageItem);
+			} else if (StorageLinkedStorageResolver.resolveCanonicalHost(serverLevel, storageItem).orElse(null) instanceof TankLinkedStorageHostWrapper host
+					&& host.seedMissingFluidMemory()) {
+				migratedHost = host;
+			}
+		}
+		resetStorageStackCaches();
 		setSyncedStorageStack(storageItem);
+		if (migratedHost != null) {
+			migratedHost.publishFluidMemoryMigration();
+		}
+		TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(serverLevel, storageItem);
+	}
+
+	private void resetStorageStackCaches() {
 		storageWrapper = NoopStorageWrapper.INSTANCE; // reset storage wrapper to force update when it's next requested
 		clientLinkedStorageHost = null;
 		clientLinkedStorageEndpoint = null;
@@ -210,6 +241,18 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 
 	public boolean isLinkedStorage() {
 		return StorageBlockEntity.hasLinkedStorageEndpoint(getSyncedStorageStack());
+	}
+
+	@Nullable
+	public IFluidHandler getTankFluidAccess(boolean playerInsertion) {
+		if (!(getStorageWrapper() instanceof TankStorageWrapper tank)) {
+			return null;
+		}
+		if (playerInsertion) {
+			return tank.getFluidAccess(this::isLocked, true);
+		}
+		return new ControllerFluidHandler(
+				() -> getStorageWrapper() instanceof TankStorageWrapper current ? List.of(current.getFluidAccess(this::isLocked, false)) : List.of());
 	}
 
 	public Component getMenuDisplayName(Component fallback) {
@@ -448,7 +491,7 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 		}
 		runTickableUpgrades(level);
 		if (getStorageWrapper() instanceof TankStorageWrapper tank) {
-			tank.tickContainers(level.getGameTime());
+			tank.tickContainers(level.getGameTime(), isLocked());
 		}
 		runPickupOnItemEntities(level);
 	}
@@ -551,7 +594,15 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 		ItemStack storageItem = getSyncedStorageStack();
 		boolean locked = !isLocked(storageItem);
 
-		if (memorizesItemsWhenLocked()) {
+		if (getLevel() instanceof ServerLevel && storageItem.getItem() instanceof TankBlockItem && getStorageWrapper() instanceof TankStorageWrapper tank) {
+			setLocked(locked);
+			if (!isLinkedStorage()) {
+				tank.getWrappedStorageStack().set(ModDataComponents.LOCKED, locked);
+			}
+			tank.updateFluidLock(locked);
+			setStorageItem(getSyncedStorageStack());
+			return;
+		} else if (memorizesItemsWhenLocked()) {
 			if (locked) {
 				getStorageWrapper().getSettingsHandler().getTypeCategory(MemorySettingsCategory.class).selectSlots(0,
 						getStorageWrapper().getInventoryHandler().getSlots());

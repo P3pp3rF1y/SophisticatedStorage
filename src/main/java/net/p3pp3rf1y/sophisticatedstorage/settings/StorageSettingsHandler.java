@@ -1,5 +1,6 @@
 package net.p3pp3rf1y.sophisticatedstorage.settings;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -38,6 +39,11 @@ public abstract class StorageSettingsHandler extends SettingsHandler {
 	}
 
 	protected abstract int getNumberOfDisplayItems();
+
+	public void addFluidMemoryCategory(Supplier<HolderLookup.Provider> registries) {
+		addSettingsCategory(getNbt(), FluidMemorySettingsCategory.NAME, () -> {
+		}, (categoryNbt, saveNbt) -> new FluidMemorySettingsCategory(categoryNbt, saveNbt, registries));
+	}
 
 	@Override
 	protected CompoundTag getSettingsNbtFromContentsNbt(CompoundTag contentsNbt) {

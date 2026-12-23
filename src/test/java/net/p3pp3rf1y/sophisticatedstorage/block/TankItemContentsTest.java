@@ -23,6 +23,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.util.List;
@@ -129,6 +131,105 @@ class TankItemContentsTest {
 		assertFalse(TankItemContents.hasContents(stack));
 		assertTrue(TankItemContents.hasPortableData(stack));
 		assertTrue(ItemStack.isSameItemSameComponents(expected, stack));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void snapshotContentsRestoresEmptyRememberedTankSettings(boolean packed) {
+		FluidStack water = rememberedWater();
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(water, packed);
+		ItemStack source = moving.getWrappedStorageStack();
+		ItemStack original = source.copy();
+
+		ItemStack snapshot = MovingTankContents.snapshotContents(source.copy(), moving, registries);
+		TankItemStorageWrapper restored = new TankItemStorageWrapper(snapshot);
+		TankFluidHandler handler = restored.getTankFluidHandler();
+		boolean restoredEmpty = handler.getFluidInTank(0).isEmpty();
+		assertTrue(restoredEmpty);
+		assertTrue(snapshot.getOrDefault(ModDataComponents.LOCKED, false));
+		assertTrue(snapshot.getOrDefault(ModDataComponents.TANK_FLUID_MEMORY, SimpleFluidContent.EMPTY).isSameFluidSameComponents(water));
+		assertTrue(ItemStack.isSameItemSameComponents(original, source));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void fillRejectsDifferentComponentsAfterSnapshotRestore(boolean packed) {
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(rememberedWater(), packed);
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving, registries);
+		TankFluidHandler handler = new TankItemStorageWrapper(snapshot).getTankFluidHandler();
+
+		int rejected = handler.fill(new FluidStack(Fluids.WATER, 100), FluidAction.EXECUTE);
+
+		assertEquals(0, rejected);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void fillSimulatesMatchingComponentsAfterSnapshotRestore(boolean packed) {
+		FluidStack water = rememberedWater();
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(water, packed);
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving, registries);
+		TankFluidHandler handler = new TankItemStorageWrapper(snapshot).getTankFluidHandler();
+
+		int accepted = handler.fill(water.copyWithAmount(100), FluidAction.SIMULATE);
+
+		assertEquals(100, accepted);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@Test
+	void prepareDropPreservesTheEmptyPackedTanksLockMemory() {
+		FluidStack water = rememberedWater();
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(water, true);
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving, registries);
+		ItemStack drop = snapshot.copy();
+
+		TankItemContents.prepareDrop(drop);
+
+		assertTrue(drop.getOrDefault(ModDataComponents.LOCKED, false));
+		assertTrue(drop.getOrDefault(ModDataComponents.TANK_FLUID_MEMORY, SimpleFluidContent.EMPTY).isSameFluidSameComponents(water));
+		assertTrue(ItemStack.isSameItemSameComponents(snapshot, drop));
+	}
+
+	@Test
+	void prepareDropClearsLockMemoryOnlyOnTheUnpackedDropCopy() {
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(rememberedWater(), false);
+		moving.getWrappedStorageStack().set(DataComponents.CUSTOM_NAME, Component.literal("Moving tank"));
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving, registries);
+		ItemStack original = snapshot.copy();
+		ItemStack drop = snapshot.copy();
+		ItemStack expected = snapshot.copy();
+		expected.remove(ModDataComponents.LOCKED);
+		expected.remove(ModDataComponents.TANK_FLUID_MEMORY);
+
+		TankItemContents.prepareDrop(drop);
+
+		assertFalse(drop.has(ModDataComponents.LOCKED));
+		assertFalse(drop.has(ModDataComponents.TANK_FLUID_MEMORY));
+		assertEquals(Component.literal("Moving tank"), drop.get(DataComponents.CUSTOM_NAME));
+		assertTrue(ItemStack.isSameItemSameComponents(expected, drop));
+		assertEquals(expected.getCount(), drop.getCount());
+		assertTrue(snapshot.getOrDefault(ModDataComponents.LOCKED, false));
+		assertTrue(snapshot.has(ModDataComponents.TANK_FLUID_MEMORY));
+		assertTrue(ItemStack.isSameItemSameComponents(original, snapshot));
+	}
+
+	private static TankItemStorageWrapper emptyMovingTankRemembering(FluidStack water, boolean packed) {
+		ItemStack original = new ItemStack(ModBlocks.TANK_ITEM.get());
+		TankItemStorageWrapper moving = new TankItemStorageWrapper(original);
+		moving.getTankFluidHandler().fill(water, FluidAction.EXECUTE);
+		original.set(ModDataComponents.LOCKED, true);
+		moving.updateFluidLock(true);
+		moving.getTankFluidHandler().drain(water.getAmount(), FluidAction.EXECUTE);
+		original.set(ModDataComponents.PACKED, packed);
+		return moving;
+	}
+
+	private static FluidStack rememberedWater() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		water.set(DataComponents.CUSTOM_NAME, Component.literal("Distinct fluid"));
+		return water;
 	}
 
 	private static ItemStack portableTank() {

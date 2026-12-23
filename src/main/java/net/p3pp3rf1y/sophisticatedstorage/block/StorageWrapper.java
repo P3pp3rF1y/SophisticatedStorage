@@ -58,8 +58,8 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 	private UpgradeHandler upgradeHandler = null;
 	private CompoundTag contentsNbt = new CompoundTag();
 	private CompoundTag settingsNbt = new CompoundTag();
-	private final SettingsHandler settingsHandler;
-	private final RenderInfo renderInfo;
+	protected final StorageSettingsHandler settingsHandler;
+	private final StorageRenderInfo renderInfo;
 	private boolean renderInfoValidationPending = true;
 
 	private CompoundTag renderInfoNbt = new CompoundTag();
@@ -104,19 +104,7 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 	protected StorageWrapper(Supplier<Runnable> getSaveHandler, Runnable onSerializeRenderInfo, Runnable markContentsDirty, int numberOfDisplayItems,
 			boolean showsCountsAndFillRatios) {
 		this.getSaveHandler = getSaveHandler;
-		renderInfo = new RenderInfo(getSaveHandler, showsCountsAndFillRatios) {
-			@Override
-			protected void serializeRenderInfo(CompoundTag renderInfo) {
-				renderInfoNbt = renderInfo;
-				onRenderInfoSerialized(renderInfo);
-				onSerializeRenderInfo.run();
-			}
-
-			@Override
-			protected Optional<CompoundTag> getRenderInfoTag() {
-				return Optional.of(renderInfoNbt);
-			}
-		};
+		renderInfo = new StorageRenderInfo(getSaveHandler, showsCountsAndFillRatios, onSerializeRenderInfo);
 		settingsHandler = new StorageSettingsHandler(settingsNbt, markContentsDirty, this::getInventoryHandler, () -> renderInfo) {
 
 			@Override
@@ -129,6 +117,36 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 				return StorageWrapper.this.canDeselectDisplayItems();
 			}
 		};
+	}
+
+	private final class StorageRenderInfo extends RenderInfo {
+		private final Runnable onSerializeRenderInfo;
+
+		private StorageRenderInfo(Supplier<Runnable> getSaveHandler, boolean showsCountsAndFillRatios, Runnable onSerializeRenderInfo) {
+			super(getSaveHandler, showsCountsAndFillRatios);
+			this.onSerializeRenderInfo = onSerializeRenderInfo;
+		}
+
+		@Override
+		protected void serializeRenderInfo(CompoundTag renderInfo) {
+			renderInfoNbt = renderInfo;
+			onRenderInfoSerialized(renderInfo);
+			onSerializeRenderInfo.run();
+		}
+
+		@Override
+		protected Optional<CompoundTag> getRenderInfoTag() {
+			return Optional.of(renderInfoNbt);
+		}
+
+		private void loadInitialProjection(CompoundTag projection) {
+			renderInfoNbt = projection.copy();
+			deserialize();
+		}
+	}
+
+	protected void loadInitialRenderProjection(CompoundTag projection) {
+		renderInfo.loadInitialProjection(projection);
 	}
 
 	protected boolean canDeselectDisplayItems() {
@@ -277,16 +295,29 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 		if (!settingsNbt.isEmpty()) {
 			tag.put(SETTINGS_TAG, settingsNbt.copy());
 		}
+		writeCanonicalMetadata(tag);
+		return tag;
+	}
+
+	protected void attachCanonicalData(CompoundTag tag) {
+		tag.put(CONTENTS_TAG, getContentsNbt());
+		tag.put(SETTINGS_TAG, settingsNbt);
+		writeCanonicalMetadata(tag);
+	}
+
+	private void writeCanonicalMetadata(CompoundTag tag) {
 		tag.putInt(NUMBER_OF_INVENTORY_SLOTS_TAG, getNumberOfInventorySlots());
 		tag.putInt(NUMBER_OF_UPGRADE_SLOTS_TAG, getNumberOfUpgradeSlots());
 		tag.putString(SORT_BY_TAG, sortBy.getSerializedName());
-		return tag;
 	}
 
 	public void load(CompoundTag tag) {
 		loadContents(tag);
 		loadData(tag);
+		finishWrapperLoad();
+	}
 
+	void finishWrapperLoad() {
 		if (inventoryHandler != null) {
 			initInventoryHandler();
 		}
@@ -296,6 +327,16 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 		if (Thread.currentThread().getThreadGroup() == SidedThreadGroups.SERVER && getRenderInfo().getUpgradeItems().size() != getUpgradeHandler().getSlots()) {
 			getUpgradeHandler().setRenderUpgradeItems();
 		}
+	}
+
+	void installTankWrapperData(CompoundTag tag) {
+		contentsNbt = tag.getCompound(CONTENTS_TAG);
+		settingsNbt = tag.getCompound(SETTINGS_TAG);
+		settingsHandler.reloadFrom(settingsNbt);
+		contentsUuid = NBTHelper.getTagValue(tag, UUID_TAG, CompoundTag::get).map(NbtUtils::loadUUID).orElse(null);
+		sortBy = NBTHelper.getString(tag, SORT_BY_TAG).map(SortBy::fromName).orElse(SortBy.NAME);
+		columnsTaken = NBTHelper.getInt(tag, "columnsTaken").orElse(0);
+		readSlotNumbers(tag);
 	}
 
 	void loadEndpointData(CompoundTag tag) {
@@ -338,11 +379,15 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 	}
 
 	protected void loadSlotNumbers(CompoundTag tag) {
-		numberOfInventorySlots = NBTHelper.getInt(tag, NUMBER_OF_INVENTORY_SLOTS_TAG).orElse(0);
-		numberOfUpgradeSlots = NBTHelper.getInt(tag, NUMBER_OF_UPGRADE_SLOTS_TAG).orElse(-1);
+		readSlotNumbers(tag);
 		if (promoteSlotNumbersToDefaults()) {
 			save();
 		}
+	}
+
+	private void readSlotNumbers(CompoundTag tag) {
+		numberOfInventorySlots = NBTHelper.getInt(tag, NUMBER_OF_INVENTORY_SLOTS_TAG).orElse(0);
+		numberOfUpgradeSlots = NBTHelper.getInt(tag, NUMBER_OF_UPGRADE_SLOTS_TAG).orElse(-1);
 	}
 
 	protected boolean promoteSlotNumbersToDefaults() {
@@ -644,10 +689,20 @@ public abstract class StorageWrapper implements IStorageWrapper, ILinkedStorageE
 	}
 
 	void setLinkedStorage(@Nullable IStorageWrapper linkedStorage) {
+		if (installLinkedStorage(linkedStorage)) {
+			publishLinkedStorage();
+		}
+	}
+
+	boolean installLinkedStorage(@Nullable IStorageWrapper linkedStorage) {
 		if (this.linkedStorage == linkedStorage) {
-			return;
+			return false;
 		}
 		this.linkedStorage = linkedStorage;
+		return true;
+	}
+
+	void publishLinkedStorage() {
 		updateLinkedHandlers();
 		refreshInventoryForInputOutput();
 	}

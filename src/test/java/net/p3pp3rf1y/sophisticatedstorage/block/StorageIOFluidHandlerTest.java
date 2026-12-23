@@ -402,6 +402,8 @@ class StorageIOFluidHandlerTest {
 		when(chunk.getBlockEntity(any(), eq(LevelChunk.EntityCreationType.IMMEDIATE))).thenAnswer(invocation -> blocks.get(invocation.getArgument(0)));
 		TankBlockEntity tank = new TankBlockEntity(new BlockPos(4, 70, 4), ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
+		clearInvocations(level);
 		List<IControllableStorage> members = new ArrayList<>(List.of(tank));
 		Fixture fixture = new Fixture(level, loaded, blocks, members, tank, null);
 		ControllerBlockEntity controller = fixture.controller(new BlockPos(0, 70, 0));

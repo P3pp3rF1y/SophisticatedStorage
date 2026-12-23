@@ -51,7 +51,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -136,14 +136,17 @@ class TankStorageWrapperTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void setStackInSlotRejectsCapacityReducingReplacements(boolean downgrade) {
+	@MethodSource("capacityReducingReplacements")
+	void setStackInSlotRejectsCapacityReducingReplacements(ItemStack replacement) {
 		TankStorageWrapper wrapper = upgradedWrapper(TankTier.IRON, 2);
 		wrapper.getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 48000), IFluidHandler.FluidAction.EXECUTE);
-		ItemStack replacement = downgrade ? new ItemStack(ModItems.STACK_DOWNGRADE_TIER_1.get()) : ItemStack.EMPTY;
 
 		assertThrows(IllegalArgumentException.class, () -> wrapper.getUpgradeHandler().setStackInSlot(0, replacement));
 		assertTrue(wrapper.getUpgradeHandler().getStackInSlot(0).is(ModItems.STACK_UPGRADE_TIER_1));
+	}
+
+	private static Stream<ItemStack> capacityReducingReplacements() {
+		return Stream.of(ItemStack.EMPTY, new ItemStack(ModItems.STACK_DOWNGRADE_TIER_1.get()));
 	}
 
 	@Test
@@ -232,8 +235,8 @@ class TankStorageWrapperTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void fillUsesTheLiveLockAfterCanonicalContentsAreRestored(boolean matchingFluid) {
+	@MethodSource("restoredFillCases")
+	void fillUsesTheLiveLockAfterCanonicalContentsAreRestored(FluidStack incoming, int expectedFilled, int expectedContents) {
 		AtomicBoolean locked = new AtomicBoolean();
 		TankStorageWrapper original = wrapper(TankTier.DIAMOND, 5, locked);
 		original.getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 200000), IFluidHandler.FluidAction.EXECUTE);
@@ -241,10 +244,14 @@ class TankStorageWrapperTest {
 		restored.loadCanonicalData(original.saveCanonicalData(new CompoundTag()));
 		locked.set(true);
 
-		int filled = restored.getTankFluidHandler().fill(new FluidStack(matchingFluid ? Fluids.WATER : Fluids.LAVA, 1000), IFluidHandler.FluidAction.EXECUTE);
+		int filled = restored.getTankFluidHandler().fill(incoming, IFluidHandler.FluidAction.EXECUTE);
 
-		assertEquals(matchingFluid ? 1000 : 0, filled);
-		assertEquals(matchingFluid ? 201000 : 200000, restored.getTankFluidHandler().getFluidInTank(0).getAmount());
+		assertEquals(expectedFilled, filled);
+		assertEquals(expectedContents, restored.getTankFluidHandler().getFluidInTank(0).getAmount());
+	}
+
+	private static Stream<Arguments> restoredFillCases() {
+		return Stream.of(Arguments.of(new FluidStack(Fluids.WATER, 1000), 1000, 201000), Arguments.of(new FluidStack(Fluids.LAVA, 1000), 0, 200000));
 	}
 
 	@ParameterizedTest
@@ -296,21 +303,30 @@ class TankStorageWrapperTest {
 		assertEquals(originalCapacity, capacity);
 	}
 
-	@ParameterizedTest
-	@EnumSource(IFluidHandler.FluidAction.class)
-	void fillItemCapabilityMutatesOnlyWhenExecuted(IFluidHandler.FluidAction action) {
+	@Test
+	void fillItemCapabilityStoresFluidWhenExecuted() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
+
+		int filled = capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(1000, filled);
+		assertSame(stack, capability.getContainer());
+		assertEquals(1000, capability.getFluidInTank(0).getAmount());
+	}
+
+	@Test
+	void fillItemCapabilityLeavesComponentsUnchangedWhenSimulated() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		ItemStack original = stack.copy();
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 
-		int filled = capability.fill(new FluidStack(Fluids.WATER, 1000), action);
+		int filled = capability.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.SIMULATE);
 
 		assertEquals(1000, filled);
 		assertSame(stack, capability.getContainer());
-		assertEquals(action.execute() ? 1000 : 0, capability.getFluidInTank(0).getAmount());
-		if (action.simulate()) {
-			assertTrue(ItemStack.isSameItemSameComponents(original, stack));
-		}
+		assertTrue(capability.getFluidInTank(0).isEmpty());
+		assertTrue(ItemStack.isSameItemSameComponents(original, stack));
 	}
 
 	@Test
@@ -551,18 +567,17 @@ class TankStorageWrapperTest {
 	}
 
 	@Test
-	void fillRetainedItemCapabilityRejectsNewlyLockedEmptyStorage() {
+	void fillRetainedItemCapabilityIgnoresLockMetadataOnAnUnpackedItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		FluidStack water = new FluidStack(Fluids.WATER, 1000);
 		stack.set(ModDataComponents.LOCKED, true);
-		ItemStack original = stack.copy();
 
 		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
 
-		assertEquals(0, filled);
-		assertTrue(capability.getFluidInTank(0).isEmpty());
-		assertTrue(ItemStack.isSameItemSameComponents(original, stack));
+		assertEquals(1000, filled);
+		assertTrue(FluidStack.matches(water, capability.getFluidInTank(0)));
+		assertFalse(stack.has(ModDataComponents.TANK_FLUID_MEMORY));
 	}
 
 	@Test
@@ -595,7 +610,7 @@ class TankStorageWrapperTest {
 	}
 
 	@Test
-	void isFluidValidRetainedItemCapabilityRejectsWaterWhenLockedAndEmpty() {
+	void isFluidValidRetainedItemCapabilityAcceptsWaterOnAnUnpackedEmptyItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		stack.set(ModDataComponents.LOCKED, true);
@@ -603,11 +618,11 @@ class TankStorageWrapperTest {
 
 		boolean valid = capability.isFluidValid(0, water);
 
-		assertFalse(valid);
+		assertTrue(valid);
 	}
 
 	@Test
-	void isFluidValidRetainedItemCapabilityRejectsLavaWhenLockedAndEmpty() {
+	void isFluidValidRetainedItemCapabilityAcceptsLavaOnAnUnpackedEmptyItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		stack.set(ModDataComponents.LOCKED, true);
@@ -615,7 +630,7 @@ class TankStorageWrapperTest {
 
 		boolean valid = capability.isFluidValid(0, lava);
 
-		assertFalse(valid);
+		assertTrue(valid);
 	}
 
 	@Test
@@ -740,20 +755,18 @@ class TankStorageWrapperTest {
 	}
 
 	@Test
-	void fillRetainedItemCapabilityRejectsLockedStorageAfterDraining() {
+	void fillRetainedItemCapabilityAcceptsAnUnpackedItemAfterDraining() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		FluidStack water = new FluidStack(Fluids.WATER, 1000);
 		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
 		stack.set(ModDataComponents.LOCKED, true);
 		capability.drain(1000, IFluidHandler.FluidAction.EXECUTE);
-		ItemStack empty = stack.copy();
 
 		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
 
-		assertEquals(0, filled);
-		assertTrue(capability.getFluidInTank(0).isEmpty());
-		assertTrue(ItemStack.isSameItemSameComponents(empty, stack));
+		assertEquals(1000, filled);
+		assertTrue(FluidStack.matches(water, capability.getFluidInTank(0)));
 	}
 
 	@Test
@@ -814,6 +827,7 @@ class TankStorageWrapperTest {
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
 		tank.getStorageWrapper().getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 6000), IFluidHandler.FluidAction.EXECUTE);
+		tank.onLoad();
 
 		IFluidHandler capability = tank.getExternalFluidHandler(null);
 
@@ -837,9 +851,40 @@ class TankStorageWrapperTest {
 		assertTrue(tank.getStorageWrapper().getUpgradeHandler().getStackInSlot(0).isEmpty());
 	}
 
-	@ParameterizedTest
-	@CsvSource({"false, 100", "false, 105", "true, 105"})
-	void tickExperiencePumpHonorsCooldownAndScaledTransferLimit(boolean stacked, long nextTick) {
+	@Test
+	void tickExperiencePumpWaitsForCooldownBeforeTakingMoreExperience() {
+		ExperiencePump tank = experiencePumpAfterFirstTransfer();
+
+		tank.pump().tick(tank.player(), tank.level(), BlockPos.ZERO);
+
+		assertEquals(1000, tank.wrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+		verify(tank.player(), never()).giveExperiencePoints(anyInt());
+	}
+
+	@Test
+	void tickExperiencePumpResumesAtTheBaseLimitAfterCooldown() {
+		ExperiencePump tank = experiencePumpAfterFirstTransfer();
+		when(tank.level().getGameTime()).thenReturn(105L);
+
+		tank.pump().tick(tank.player(), tank.level(), BlockPos.ZERO);
+
+		assertEquals(2000, tank.wrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+		verify(tank.player()).giveExperiencePoints(-50);
+	}
+
+	@Test
+	void tickExperiencePumpUsesTheNewStackUpgradeLimitAfterCooldown() {
+		ExperiencePump tank = experiencePumpAfterFirstTransfer();
+		tank.wrapper().getUpgradeHandler().setStackInSlot(1, new ItemStack(ModItems.STACK_UPGRADE_TIER_5.get()));
+		when(tank.level().getGameTime()).thenReturn(105L);
+
+		tank.pump().tick(tank.player(), tank.level(), BlockPos.ZERO);
+
+		assertEquals(4200, tank.wrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+		verify(tank.player()).giveExperiencePoints(-160);
+	}
+
+	private static ExperiencePump experiencePumpAfterFirstTransfer() {
 		TankStorageWrapper wrapper = wrapper(TankTier.IRON, 5, new AtomicBoolean());
 		wrapper.getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.XP_PUMP_UPGRADE.get()));
 		XpPumpUpgradeWrapper pump = wrapper.getUpgradeHandler().getTypeWrappers(XpPumpUpgradeItem.TYPE).getFirst();
@@ -849,21 +894,11 @@ class TankStorageWrapperTest {
 		Level level = mock(Level.class);
 		when(level.getGameTime()).thenReturn(100L);
 		pump.tick(player, level, BlockPos.ZERO);
-		if (stacked) {
-			wrapper.getUpgradeHandler().setStackInSlot(1, new ItemStack(ModItems.STACK_UPGRADE_TIER_5.get()));
-		}
 		clearInvocations(player);
-		when(level.getGameTime()).thenReturn(nextTick);
-		int transferred = nextTick == 100 ? 0 : (int) Math.max(1000, 20 * 5 * wrapper.getStackMultiplier());
+		return new ExperiencePump(wrapper, pump, player, level);
+	}
 
-		pump.tick(player, level, BlockPos.ZERO);
-
-		assertEquals(1000 + transferred, wrapper.getTankFluidHandler().getFluidInTank(0).getAmount());
-		if (transferred == 0) {
-			verify(player, never()).giveExperiencePoints(anyInt());
-		} else {
-			verify(player).giveExperiencePoints(-transferred / 20);
-		}
+	private record ExperiencePump(TankStorageWrapper wrapper, XpPumpUpgradeWrapper pump, ServerPlayer player, Level level) {
 	}
 
 	@Test
@@ -884,45 +919,71 @@ class TankStorageWrapperTest {
 	}
 
 	@ParameterizedTest
-	@MethodSource("transferLimits")
-	void fillAndDrainApplyTheConfiguredAutomaticTransferLimit(TransferLimit params) {
+	@MethodSource("fillLimits")
+	void fillAppliesTheConfiguredAutomaticTransferLimit(TransferLimit params) {
+		TankFluidHandler handler = transferTank(params.upgrade());
+
+		int transferred = handler.fill(new FluidStack(Fluids.WATER, 100000), params.action(), params.ignoreLimit());
+
+		assertEquals(params.transferred(), transferred);
+		assertEquals(params.remaining(), handler.getFluidInTank(0).getAmount());
+	}
+
+	@ParameterizedTest
+	@MethodSource("drainLimits")
+	void drainAppliesTheConfiguredAutomaticTransferLimit(TransferLimit params) {
+		TankFluidHandler handler = transferTank(params.upgrade());
+		handler.fill(new FluidStack(Fluids.WATER, 100000), IFluidHandler.FluidAction.EXECUTE, true);
+
+		FluidStack drained = handler.drain(100000, params.action(), params.ignoreLimit());
+
+		assertEquals(params.transferred(), drained.getAmount());
+		assertEquals(params.remaining(), handler.getFluidInTank(0).getAmount());
+	}
+
+	private static TankFluidHandler transferTank(ItemStack upgrade) {
 		TankStorageWrapper wrapper = wrapper(TankTier.IRON, 5, new AtomicBoolean());
-		if (params.stacked()) {
-			wrapper.getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.STACK_UPGRADE_TIER_5.get()));
-		}
-		TankFluidHandler handler = wrapper.getTankFluidHandler();
-		if (params.drain()) {
-			handler.fill(new FluidStack(Fluids.WATER, 100000), IFluidHandler.FluidAction.EXECUTE, true);
-		}
-		int available = Math.min(100000, wrapper.getCapacity());
-		int limit = params.ignoreLimit() ? available : Math.min(available, (int) Math.max(1000, 20 * 5 * wrapper.getStackMultiplier()));
-
-		int transferred = params.drain()
-				? handler.drain(100000, params.action(), params.ignoreLimit()).getAmount()
-				: handler.fill(new FluidStack(Fluids.WATER, 100000), params.action(), params.ignoreLimit());
-
-		assertEquals(limit, transferred);
-		int initial = params.drain() ? available : 0;
-		assertEquals(initial + (params.action().execute() ? (params.drain() ? -limit : limit) : 0), handler.getFluidInTank(0).getAmount());
+		wrapper.getUpgradeHandler().setStackInSlot(0, upgrade.copy());
+		return wrapper.getTankFluidHandler();
 	}
 
 	@Test
-	void getExternalFluidHandlerStopsServingRemovedPhysicalOwners() {
+	void fillThroughARetainedExternalHandlerRejectsInsertionAfterOwnerRemoval() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		RemovedTankOwner removed = removedTankOwner(water);
+
+		int filled = removed.retained().fill(water, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertEquals(0, removed.retained().getTanks());
+		assertTrue(FluidStack.matches(water, removed.owner().getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+	}
+
+	@Test
+	void drainThroughARetainedExternalHandlerRejectsExtractionAfterOwnerRemoval() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		RemovedTankOwner removed = removedTankOwner(water);
+
+		FluidStack drained = removed.retained().drain(1000, IFluidHandler.FluidAction.EXECUTE);
+
+		assertTrue(drained.isEmpty());
+		assertEquals(0, removed.retained().getTanks());
+		assertTrue(FluidStack.matches(water, removed.owner().getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+	}
+
+	private static RemovedTankOwner removedTankOwner(FluidStack contents) {
 		ServerLevel level = mock(ServerLevel.class);
 		when(level.registryAccess()).thenReturn(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		IFluidHandler retained = tank.getExternalFluidHandler(null);
-		retained.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+		retained.fill(contents, IFluidHandler.FluidAction.EXECUTE);
 		tank.setRemoved();
+		return new RemovedTankOwner(tank, retained);
+	}
 
-		int filled = retained.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
-		FluidStack drained = retained.drain(1000, IFluidHandler.FluidAction.EXECUTE);
-
-		assertEquals(0, retained.getTanks());
-		assertEquals(0, filled);
-		assertTrue(drained.isEmpty());
-		assertEquals(1000, tank.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
+	private record RemovedTankOwner(TankBlockEntity owner, IFluidHandler retained) {
 	}
 
 	@ParameterizedTest
@@ -971,13 +1032,35 @@ class TankStorageWrapperTest {
 		}
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void getControllerFluidHandlerResolvesCurrentNativeMembership(boolean removed) {
+	@Test
+	void fillThroughRetainedControllerUsesTheTankAndIgnoresOrdinaryStorage() {
+		NativeMembership controller = controllerWithTankAndOrdinaryStorage();
+
+		int filled = controller.retained().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(1, controller.retained().getTanks());
+		assertEquals(1000, filled);
+		verifyNoInteractions(controller.ordinary());
+	}
+
+	@Test
+	void fillThroughRetainedControllerRejectsFluidAfterTheTankIsRemoved() {
+		NativeMembership controller = controllerWithTankAndOrdinaryStorage();
+		controller.members().remove(controller.tank());
+
+		int filled = controller.retained().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(0, controller.retained().getTanks());
+		assertEquals(0, filled);
+		verifyNoInteractions(controller.ordinary());
+	}
+
+	private static NativeMembership controllerWithTankAndOrdinaryStorage() {
 		ServerLevel level = mock(ServerLevel.class);
 		when(level.registryAccess()).thenReturn(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		StorageBlockEntity ordinary = mock(StorageBlockEntity.class);
 		List<IControllableStorage> members = new ArrayList<>(List.of(ordinary, tank));
 		ControllerBlockEntity controller = new ControllerBlockEntity(BlockPos.ZERO.west(), ModBlocks.CONTROLLER.get().defaultBlockState()) {
@@ -988,15 +1071,10 @@ class TankStorageWrapperTest {
 		};
 		controller.setLevel(level);
 		IFluidHandler retained = controller.getExternalFluidHandler(null);
-		if (removed) {
-			members.remove(tank);
-		}
+		return new NativeMembership(retained, members, tank, ordinary);
+	}
 
-		int filled = retained.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
-
-		assertEquals(removed ? 0 : 1, retained.getTanks());
-		assertEquals(removed ? 0 : 1000, filled);
-		verifyNoInteractions(ordinary);
+	private record NativeMembership(IFluidHandler retained, List<IControllableStorage> members, TankBlockEntity tank, StorageBlockEntity ordinary) {
 	}
 
 	@Test
@@ -1005,6 +1083,7 @@ class TankStorageWrapperTest {
 		when(level.registryAccess()).thenReturn(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		tank.getStorageWrapper().getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
 		List<IControllableStorage> members = new ArrayList<>(List.of(tank));
 		ControllerBlockEntity controller = new ControllerBlockEntity(BlockPos.ZERO.west(), ModBlocks.CONTROLLER.get().defaultBlockState()) {
@@ -1037,12 +1116,10 @@ class TankStorageWrapperTest {
 		voidUpgrade.getFluidFilterLogic().setFluid(0, new FluidStack(Fluids.WATER, 1));
 		voidUpgrade.setVoidType(params.type());
 		IFluidHandler fluid = wrapper.getTankFluidHandler();
-		if (params.full()) {
-			fluid.fill(new FluidStack(Fluids.WATER, 16000), IFluidHandler.FluidAction.EXECUTE);
-		}
+		fluid.fill(new FluidStack(Fluids.WATER, params.initialWater()), IFluidHandler.FluidAction.EXECUTE);
 		locked.set(params.locked());
 
-		int accepted = fluid.fill(new FluidStack(params.water() ? Fluids.WATER : Fluids.LAVA, 20000), params.action());
+		int accepted = fluid.fill(params.incoming(), params.action());
 
 		assertEquals(params.accepted(), accepted);
 		assertEquals(params.stored(), fluid.getFluidInTank(0).getAmount());
@@ -1067,27 +1144,37 @@ class TankStorageWrapperTest {
 	}
 
 	@ParameterizedTest
-	@MethodSource("pumpTargets")
-	void canAddUpgradeToMatchesTheDeclaredStorageContents(PumpTarget params) {
+	@MethodSource("pumpItems")
+	void canAddUpgradeToAllowsPumpsInATank(Item item) {
 		TankStorageWrapper tank = wrapper(TankTier.IRON, 1, new AtomicBoolean());
+
+		boolean allowed = ((IUpgradeItem<?>) item).canAddUpgradeTo(tank, new ItemStack(item), true, true).successful();
+
+		assertTrue(allowed);
+	}
+
+	@ParameterizedTest
+	@MethodSource("pumpItems")
+	void canAddUpgradeToRejectsPumpsInABarrel(Item item) {
 		StorageWrapper barrel = new BarrelBlockEntity(BlockPos.ZERO, ModBlocks.BARREL.get().defaultBlockState()).getStorageWrapper();
+
+		boolean allowed = ((IUpgradeItem<?>) item).canAddUpgradeTo(barrel, new ItemStack(item), true, true).successful();
+
+		assertFalse(allowed);
+	}
+
+	@ParameterizedTest
+	@MethodSource("otherPumpTargets")
+	void canAddUpgradeToUsesTheOtherStoragesDeclaredContents(Item item, StorageContentsType supported, boolean expected) {
 		IStorageWrapper otherStorage = mock(IStorageWrapper.class);
 		when(otherStorage.getDisplayName()).thenReturn(Component.literal("Other storage"));
 		when(otherStorage.getStorageType()).thenReturn("tank");
 		when(otherStorage.getUpgradeHandler()).thenReturn(mock(UpgradeHandler.class));
-		when(otherStorage.getSupportedContents())
-				.thenReturn(Set.of(params.target() == PumpTargetKind.OTHER_FLUID ? StorageContentsType.FLUID : StorageContentsType.ITEM));
-		ItemStack pump = new ItemStack(params.item());
-		IUpgradeItem<?> upgrade = (IUpgradeItem<?>) params.item();
-		IStorageWrapper target = switch (params.target()) {
-			case TANK -> tank;
-			case BARREL -> barrel;
-			case OTHER_ITEM, OTHER_FLUID -> otherStorage;
-		};
+		when(otherStorage.getSupportedContents()).thenReturn(Set.of(supported));
 
-		boolean allowed = upgrade.canAddUpgradeTo(target, pump, true, true).successful();
+		boolean allowed = ((IUpgradeItem<?>) item).canAddUpgradeTo(otherStorage, new ItemStack(item), true, true).successful();
 
-		assertEquals(params.target() == PumpTargetKind.TANK || params.target() == PumpTargetKind.OTHER_FLUID, allowed);
+		assertEquals(expected, allowed);
 	}
 
 	@ParameterizedTest
@@ -1123,21 +1210,15 @@ class TankStorageWrapperTest {
 		return Stream.of(ModItems.MAGNET_UPGRADE.get(), ModItems.ADVANCED_MAGNET_UPGRADE.get());
 	}
 
-	private static Stream<PumpTarget> pumpTargets() {
-		return pumpItems().flatMap(item -> Stream.of(PumpTargetKind.values()).map(target -> new PumpTarget(item, target)));
-	}
-
-	private enum PumpTargetKind {
-		TANK, BARREL, OTHER_ITEM, OTHER_FLUID
-	}
-
-	private record PumpTarget(Item item, PumpTargetKind target) {
+	private static Stream<Arguments> otherPumpTargets() {
+		return pumpItems().flatMap(item -> Stream.of(Arguments.of(item, StorageContentsType.ITEM, false), Arguments.of(item, StorageContentsType.FLUID, true)));
 	}
 	private record AllowedUpgrade(Item item, boolean allowed) {
 	}
-	private record TransferLimit(boolean stacked, boolean drain, boolean ignoreLimit, IFluidHandler.FluidAction action) {
+	private record TransferLimit(ItemStack upgrade, boolean ignoreLimit, IFluidHandler.FluidAction action, int transferred, int remaining) {
 	}
-	private record VoidFilter(VoidType type, boolean water, boolean full, boolean locked, IFluidHandler.FluidAction action, int accepted, int stored) {
+	private record VoidFilter(VoidType type, FluidStack incoming, int initialWater, boolean locked, IFluidHandler.FluidAction action, int accepted,
+			int stored) {
 	}
 
 	private static Stream<AllowedUpgrade> allowedUpgrades() {
@@ -1150,18 +1231,39 @@ class TankStorageWrapperTest {
 						.map(item -> new AllowedUpgrade(item, false)));
 	}
 
-	private static Stream<TransferLimit> transferLimits() {
-		return Stream.of(false, true).flatMap(stacked -> Stream.of(false, true).flatMap(drain -> Stream.of(false, true)
-				.flatMap(ignoreLimit -> Stream.of(IFluidHandler.FluidAction.values()).map(action -> new TransferLimit(stacked, drain, ignoreLimit, action)))));
+	private static Stream<TransferLimit> fillLimits() {
+		ItemStack upgrade = new ItemStack(ModItems.STACK_UPGRADE_TIER_5.get());
+		return Stream.of(new TransferLimit(ItemStack.EMPTY, false, IFluidHandler.FluidAction.EXECUTE, 1000, 1000),
+				new TransferLimit(ItemStack.EMPTY, false, IFluidHandler.FluidAction.SIMULATE, 1000, 0),
+				new TransferLimit(ItemStack.EMPTY, true, IFluidHandler.FluidAction.EXECUTE, 80000, 80000),
+				new TransferLimit(ItemStack.EMPTY, true, IFluidHandler.FluidAction.SIMULATE, 80000, 0),
+				new TransferLimit(upgrade, false, IFluidHandler.FluidAction.EXECUTE, 3200, 3200),
+				new TransferLimit(upgrade, false, IFluidHandler.FluidAction.SIMULATE, 3200, 0),
+				new TransferLimit(upgrade, true, IFluidHandler.FluidAction.EXECUTE, 100000, 100000),
+				new TransferLimit(upgrade, true, IFluidHandler.FluidAction.SIMULATE, 100000, 0));
+	}
+
+	private static Stream<TransferLimit> drainLimits() {
+		ItemStack upgrade = new ItemStack(ModItems.STACK_UPGRADE_TIER_5.get());
+		return Stream.of(new TransferLimit(ItemStack.EMPTY, false, IFluidHandler.FluidAction.EXECUTE, 1000, 79000),
+				new TransferLimit(ItemStack.EMPTY, false, IFluidHandler.FluidAction.SIMULATE, 1000, 80000),
+				new TransferLimit(ItemStack.EMPTY, true, IFluidHandler.FluidAction.EXECUTE, 80000, 0),
+				new TransferLimit(ItemStack.EMPTY, true, IFluidHandler.FluidAction.SIMULATE, 80000, 80000),
+				new TransferLimit(upgrade, false, IFluidHandler.FluidAction.EXECUTE, 3200, 96800),
+				new TransferLimit(upgrade, false, IFluidHandler.FluidAction.SIMULATE, 3200, 100000),
+				new TransferLimit(upgrade, true, IFluidHandler.FluidAction.EXECUTE, 100000, 0),
+				new TransferLimit(upgrade, true, IFluidHandler.FluidAction.SIMULATE, 100000, 100000));
 	}
 
 	private static Stream<VoidFilter> voidFilters() {
-		return Stream.of(new VoidFilter(VoidType.STORAGE_OVERFLOW, true, false, false, IFluidHandler.FluidAction.SIMULATE, 20000, 0),
-				new VoidFilter(VoidType.STORAGE_OVERFLOW, true, false, false, IFluidHandler.FluidAction.EXECUTE, 20000, 16000),
-				new VoidFilter(VoidType.STORAGE_OVERFLOW, false, true, false, IFluidHandler.FluidAction.EXECUTE, 0, 16000),
-				new VoidFilter(VoidType.STORAGE_OVERFLOW, false, false, false, IFluidHandler.FluidAction.EXECUTE, 16000, 16000),
-				new VoidFilter(VoidType.ALWAYS, true, false, false, IFluidHandler.FluidAction.EXECUTE, 20000, 0),
-				new VoidFilter(VoidType.ALWAYS, true, false, true, IFluidHandler.FluidAction.EXECUTE, 0, 0));
+		FluidStack water = new FluidStack(Fluids.WATER, 20000);
+		FluidStack lava = new FluidStack(Fluids.LAVA, 20000);
+		return Stream.of(new VoidFilter(VoidType.STORAGE_OVERFLOW, water, 0, false, IFluidHandler.FluidAction.SIMULATE, 20000, 0),
+				new VoidFilter(VoidType.STORAGE_OVERFLOW, water, 0, false, IFluidHandler.FluidAction.EXECUTE, 20000, 16000),
+				new VoidFilter(VoidType.STORAGE_OVERFLOW, lava, 16000, false, IFluidHandler.FluidAction.EXECUTE, 0, 16000),
+				new VoidFilter(VoidType.STORAGE_OVERFLOW, lava, 0, false, IFluidHandler.FluidAction.EXECUTE, 16000, 16000),
+				new VoidFilter(VoidType.ALWAYS, water, 0, false, IFluidHandler.FluidAction.EXECUTE, 20000, 0),
+				new VoidFilter(VoidType.ALWAYS, water, 0, true, IFluidHandler.FluidAction.EXECUTE, 0, 0));
 	}
 
 	private static Config.Server.TankConfig tankConfig(TankTier tier) {

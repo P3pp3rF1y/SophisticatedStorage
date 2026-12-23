@@ -13,6 +13,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.state.properties.WoodType;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.FilterAttributes;
@@ -45,6 +46,9 @@ public class ModDataComponents {
 	public static final Supplier<DataComponentType<ItemContainerContents>> TANK_CONTAINERS = DATA_COMPONENT_TYPES.register("tank_containers",
 			() -> new DataComponentType.Builder<ItemContainerContents>().persistent(CodecHelper.LENIENT_ITEM_CONTAINER_CONTENTS_CODEC)
 					.networkSynchronized(ItemContainerContents.STREAM_CODEC).cacheEncoding().build());
+	public static final Supplier<DataComponentType<SimpleFluidContent>> TANK_FLUID_MEMORY = DATA_COMPONENT_TYPES.register("tank_fluid_memory",
+			() -> new DataComponentType.Builder<SimpleFluidContent>().persistent(SimpleFluidContent.CODEC).networkSynchronized(SimpleFluidContent.STREAM_CODEC)
+					.build());
 	public static final Supplier<DataComponentType<TankBlockItem.Mode>> TANK_ITEM_MODE = DATA_COMPONENT_TYPES.register("tank_item_mode",
 			() -> new DataComponentType.Builder<TankBlockItem.Mode>().persistent(TankBlockItem.Mode.CODEC).networkSynchronized(TankBlockItem.Mode.STREAM_CODEC)
 					.build());

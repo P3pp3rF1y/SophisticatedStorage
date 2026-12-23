@@ -13,10 +13,21 @@ import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 
 public final class TankItemContents {
 
 	private TankItemContents() {
+	}
+
+	public static ItemStack withLegacyFluidMemory(ItemStack stack) {
+		if (stack.has(ModDataComponents.TANK_FLUID_MEMORY)) {
+			return stack;
+		}
+		ItemStack copy = stack.copy();
+		copy.set(ModDataComponents.TANK_FLUID_MEMORY,
+				SimpleFluidContent.copyOf(stack.getOrDefault(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.EMPTY).copy().copyWithAmount(1)));
+		return copy;
 	}
 
 	public static CompoundTag read(ItemStack stack, HolderLookup.Provider registries) {
@@ -35,6 +46,12 @@ public final class TankItemContents {
 				serializeInventory(stack.getOrDefault(ModDataComponents.TANK_CONTAINERS, ItemContainerContents.EMPTY), 4, registries));
 		CompoundTag data = new CompoundTag();
 		data.put(StorageWrapper.CONTENTS_TAG, contents);
+		if (stack.has(ModDataComponents.TANK_FLUID_MEMORY)) {
+			CompoundTag settings = new CompoundTag();
+			settings.put(FluidMemorySettingsCategory.NAME,
+					FluidMemorySettingsCategory.writeIdentity(stack.get(ModDataComponents.TANK_FLUID_MEMORY), registries));
+			data.put(StorageWrapper.SETTINGS_TAG, settings);
+		}
 		data.putInt(StorageWrapper.NUMBER_OF_UPGRADE_SLOTS_TAG, upgradeSlots);
 		data.putString(StorageWrapper.SORT_BY_TAG, stack.getOrDefault(ModCoreDataComponents.SORT_BY, SortBy.NAME).getSerializedName());
 		return data;
@@ -42,6 +59,13 @@ public final class TankItemContents {
 
 	public static void write(ItemStack stack, CompoundTag data, HolderLookup.Provider registries) {
 		CompoundTag contents = data.getCompound(StorageWrapper.CONTENTS_TAG);
+		CompoundTag settings = data.getCompound(StorageWrapper.SETTINGS_TAG);
+		if (settings.contains(FluidMemorySettingsCategory.NAME)) {
+			stack.set(ModDataComponents.TANK_FLUID_MEMORY,
+					FluidMemorySettingsCategory.readIdentity(settings.getCompound(FluidMemorySettingsCategory.NAME), registries));
+		} else {
+			stack.remove(ModDataComponents.TANK_FLUID_MEMORY);
+		}
 		FluidStack fluid = FluidStack.parseOptional(registries, contents.getCompound(TankStorageWrapper.FLUID_TAG).getCompound(TankFluidHandler.FLUID_TAG));
 		if (fluid.isEmpty()) {
 			stack.remove(ModCoreDataComponents.FLUID_CONTENTS);
@@ -76,11 +100,19 @@ public final class TankItemContents {
 		stack.remove(ModDataComponents.TANK_CONTAINERS);
 	}
 
+	public static void prepareDrop(ItemStack stack) {
+		if (!stack.getOrDefault(ModDataComponents.PACKED, false)) {
+			stack.remove(ModDataComponents.LOCKED);
+			stack.remove(ModDataComponents.TANK_FLUID_MEMORY);
+		}
+	}
+
 	public static boolean hasPortableData(ItemStack stack) {
 		return stack.has(ModDataComponents.TANK_HEIGHT) || stack.has(ModCoreDataComponents.STORAGE_UUID)
 				|| stack.has(ModCoreDataComponents.NUMBER_OF_UPGRADE_SLOTS) || hasContents(stack) || stack.has(ModDataComponents.LOCKED)
 				|| stack.has(ModDataComponents.LOCK_VISIBLE) || stack.has(ModDataComponents.SHOWS_TIER) || stack.has(ModDataComponents.UPGRADES_VISIBLE)
-				|| stack.has(ModDataComponents.PACKED) || stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
+				|| stack.has(ModDataComponents.PACKED) || stack.has(ModDataComponents.TANK_FLUID_MEMORY)
+				|| stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
 	}
 
 	private static CompoundTag serializeInventory(ItemContainerContents contents, int slots, HolderLookup.Provider registries) {

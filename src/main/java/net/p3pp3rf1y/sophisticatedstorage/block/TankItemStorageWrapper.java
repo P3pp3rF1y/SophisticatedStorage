@@ -61,7 +61,7 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 
 	@Nullable
 	public static IFluidHandlerItem getCapability(ItemStack stack) {
-		if (RegistryHelper.getRegistryAccess().isEmpty()) {
+		if (stack.getOrDefault(ModDataComponents.PACKED, false) || RegistryHelper.getRegistryAccess().isEmpty()) {
 			return null;
 		}
 		return new ItemFluidHandler(stack, () -> {
@@ -69,9 +69,10 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 				return null;
 			}
 			TankItemStorageWrapper wrapper = new TankItemStorageWrapper(stack);
-			return stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) && !wrapper.isLinkedStorage()
-					? null
-					: new ContentsFilteredFluidHandler(wrapper.getTankFluidHandler(), () -> stack.getOrDefault(ModDataComponents.LOCKED, false));
+			if (stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) && !wrapper.isLinkedStorage()) {
+				return null;
+			}
+			return wrapper.getFluidAccess(() -> wrapper.isLinkedStorage() && stack.getOrDefault(ModDataComponents.LOCKED, false), false);
 		});
 	}
 

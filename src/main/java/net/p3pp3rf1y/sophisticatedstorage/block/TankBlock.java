@@ -162,8 +162,7 @@ public class TankBlock extends StorageBlockBase {
 				}
 				return ItemInteractionResult.SUCCESS;
 			}
-			if (!primary.isPacked() && (FluidUtil.interactWithFluidHandler(player, hand,
-					new ContentsFilteredFluidHandler(primary.getStorageWrapper().getTankFluidHandler(), primary::isLocked))
+			if (!primary.isPacked() && (FluidUtil.interactWithFluidHandler(player, hand, primary.getStorageWrapper().getFluidAccess(primary::isLocked, true))
 					|| tryAddSingleUpgrade(player, hand, primary, stack))) {
 				return ItemInteractionResult.SUCCESS;
 			}
