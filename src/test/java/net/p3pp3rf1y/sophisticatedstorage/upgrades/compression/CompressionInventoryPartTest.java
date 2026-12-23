@@ -132,6 +132,77 @@ public class CompressionInventoryPartTest {
 	}
 
 	@Test
+	void incompatibleItemsGetTheirOwnLimitsOnInitAndOnSlotLimitChange() {
+		Map<Integer, ItemStack> stacks = Map.of(0, new ItemStack(Items.SAND), 1, new ItemStack(Items.ENDER_PEARL), 2, new ItemStack(Items.IRON_INGOT), 3, ItemStack.EMPTY);
+		InventoryHandler handler = getFilledInventoryHandler(stacks, 64);
+		CompressionInventoryPart part = initCompressionInventoryPart(stacks, handler, 0);
+		assertEquals(64, part.getSlotLimit(0));
+		assertEquals(16, part.getSlotLimit(1));
+		assertEquals(64, part.getSlotLimit(2));
+		assertEquals(0, part.getSlotLimit(3));
+
+		when(handler.getBaseStackLimit(any(ItemStack.class))).thenAnswer(i -> ((ItemStack) i.getArgument(0)).getMaxStackSize() * 4);
+		for (int change = 0; change < 2; change++) {
+			part.onSlotLimitChange();
+			assertEquals(256, part.getSlotLimit(0));
+			assertEquals(64, part.getSlotLimit(1));
+			assertEquals(256, part.getSlotLimit(2));
+			assertEquals(0, part.getSlotLimit(3));
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void overLimitSlotRejectsInsertionWithoutChangingContents(boolean compressible) {
+		Item item = compressible ? Items.IRON_BLOCK : Items.SAND;
+		Map<Integer, ItemStack> stacks = Map.of(0, new ItemStack(item, 100), 1, ItemStack.EMPTY, 2, ItemStack.EMPTY);
+		InventoryHandler handler = getFilledInventoryHandler(stacks, 64);
+		CompressionInventoryPart part = initCompressionInventoryPart(stacks, handler, 0);
+		clearInvocations(handler);
+
+		ItemStack inserted = new ItemStack(item, 10);
+		assertSame(inserted, part.insertItem(0, inserted, true, null));
+		assertSame(inserted, part.insertItem(0, inserted, false, null));
+
+		assertEquals(10, inserted.getCount());
+		verify(handler, never()).setSlotStack(anyInt(), any(ItemStack.class));
+		assertEquals(100, handler.getSlotStack(0).getCount());
+		assertEquals(100, part.getStackInSlot(0, handler::getSlotStack).getCount());
+	}
+
+	@Test
+	void extractionFromSlotWithoutCalculatedStackReturnsEmpty() throws Exception {
+		Map<Integer, ItemStack> stacks = Map.of(0, new ItemStack(Items.IRON_BLOCK), 1, ItemStack.EMPTY, 2, ItemStack.EMPTY);
+		InventoryHandler handler = getFilledInventoryHandler(stacks, 64);
+		CompressionInventoryPart part = initCompressionInventoryPart(stacks, handler, 0);
+		Field calculatedStacks = CompressionInventoryPart.class.getDeclaredField("calculatedStacks");
+		calculatedStacks.setAccessible(true);
+		((Map<?, ?>) calculatedStacks.get(part)).remove(1);
+		clearInvocations(handler);
+
+		assertSame(ItemStack.EMPTY, part.extractItem(1, 10, true));
+		assertSame(ItemStack.EMPTY, part.extractItem(1, 10, false));
+		verify(handler, never()).setSlotStack(anyInt(), any(ItemStack.class));
+	}
+
+	@Test
+	void insertingAndExtractingAtTopOfChainLeavesUnrelatedItemBelowUnchanged() {
+		Map<Integer, ItemStack> stacks = Map.of(0, new ItemStack(Items.SAND, 64), 1, new ItemStack(Items.IRON_BLOCK), 2, ItemStack.EMPTY);
+		InventoryHandler handler = getFilledInventoryHandler(stacks, 64);
+		CompressionInventoryPart part = initCompressionInventoryPart(stacks, handler, 0);
+
+		assertEquals(0, part.insertItem(1, new ItemStack(Items.IRON_BLOCK, 10), false, null).getCount());
+		assertStackEquals(new ItemStack(Items.SAND, 64), handler.getSlotStack(0), "Unrelated internal stack changed on insert");
+		assertStackEquals(new ItemStack(Items.IRON_BLOCK, 11), handler.getSlotStack(1), "Inserted internal stack doesn't match");
+		assertCalculatedStacks(Map.of(0, new ItemStack(Items.SAND, 64), 1, new ItemStack(Items.IRON_BLOCK, 11), 2, new ItemStack(Items.IRON_INGOT, 99)), 0, part);
+
+		assertStackEquals(new ItemStack(Items.IRON_BLOCK, 5), part.extractItem(1, 5, false), "Extracted item doesn't match");
+		assertStackEquals(new ItemStack(Items.SAND, 64), handler.getSlotStack(0), "Unrelated internal stack changed on extract");
+		assertStackEquals(new ItemStack(Items.IRON_BLOCK, 6), handler.getSlotStack(1), "Remaining internal stack doesn't match");
+		assertCalculatedStacks(Map.of(0, new ItemStack(Items.SAND, 64), 1, new ItemStack(Items.IRON_BLOCK, 6), 2, new ItemStack(Items.IRON_INGOT, 54)), 0, part);
+	}
+
+	@Test
 	void mixedCompactingShapesUseEachSlotsDenominationForItsLimit() {
 		recipeHelperMock.when(() -> RecipeHelper.getItemCompactingShapes(Items.IRON_NUGGET)).thenReturn(Set.of(RecipeHelper.CompactingShape.TWO_BY_TWO_UNCRAFTABLE));
 		recipeHelperMock.when(() -> RecipeHelper.getCompactingResult(Items.IRON_NUGGET, RecipeHelper.CompactingShape.TWO_BY_TWO_UNCRAFTABLE)).thenReturn(AccessHelper.initCompactingResult(new ItemStack(Items.IRON_INGOT), List.of()));

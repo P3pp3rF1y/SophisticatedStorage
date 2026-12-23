@@ -112,8 +112,8 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 			}
 		}
 
-		updateSlotLimits(ret);
 		updateInaccessibleAndCompressible(ret, existingStacks);
+		updateSlotLimits(ret);
 
 		return ret;
 	}
@@ -123,9 +123,14 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 		for (int slot = slotRange.firstSlot(); slot < slotRange.firstSlot() + slotRange.numberOfSlots(); slot++) {
 			if (definitions.containsKey(slot) && definitions.get(slot).isAccessible()) {
 				SlotDefinition definition = definitions.get(slot);
-				totalLimit = intMaxCappedAddition(parent.getBaseStackLimit(new ItemStack(definition.item)), intMaxCappedMultiply(definition.prevSlotMultiplier, totalLimit));
-
-				definitions.get(slot).setSlotLimit(totalLimit);
+				int baseLimit = parent.getBaseStackLimit(new ItemStack(definition.item));
+				if (definition.isCompressible()) {
+					totalLimit = intMaxCappedAddition(baseLimit, intMaxCappedMultiply(definition.prevSlotMultiplier, totalLimit));
+					definition.setSlotLimit(totalLimit);
+				} else {
+					definition.setSlotLimit(baseLimit);
+					totalLimit = 0;
+				}
 			}
 		}
 	}
@@ -312,12 +317,16 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 		if (!slotDefinitions.containsKey(slot) || !slotDefinitions.get(slot).isAccessible()) {
 			return ItemStack.EMPTY;
 		}
-		int toExtract = Math.min(calculatedStacks.get(slot).getCount(), amount);
+		ItemStack calculatedStack = calculatedStacks.get(slot);
+		if (calculatedStack == null || calculatedStack.isEmpty()) {
+			return ItemStack.EMPTY;
+		}
+		int toExtract = Math.min(calculatedStack.getCount(), amount);
 
 		if (toExtract > 0) {
 			SlotDefinition slotDefinition = slotDefinitions.get(slot);
 			ItemStack slotStack = parent.getSlotStack(slot);
-			toExtract = Math.min(toExtract, getLimit.applyAsInt(calculatedStacks.get(slot)));
+			toExtract = Math.min(toExtract, getLimit.applyAsInt(calculatedStack));
 			ItemStack result = slotDefinition.isCompressible() ? new ItemStack(slotDefinition.item(), toExtract) : ItemHandlerHelper.copyStackWithSize(slotStack, toExtract);
 
 			if (!simulate) {
@@ -373,6 +382,9 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 				amountToExtract -= totalToRemove;
 			}
 
+			if (getPrevSlotMultiplier(slotToStartFrom) <= 1) {
+				break;
+			}
 			totalMultiplier *= getPrevSlotMultiplier(slotToStartFrom);
 			slotToStartFrom--;
 		}
@@ -436,6 +448,9 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 			setCalculatedStack(slotCalculated, calculatedStack);
 
 			multiplier = getPrevSlotMultiplier(slotCalculated);
+			if (multiplier <= 1) {
+				break;
+			}
 			extractCount = countBeforeChange / multiplier - calculatedStack.getCount() / multiplier;
 
 			slotCalculated--;
@@ -494,7 +509,7 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 		int currentCalculatedCount = calculatedStacks.containsKey(slot) ? calculatedStacks.get(slot).getCount() : 0;
 		int inserted = Math.min(Math.max(parent.getBaseStackLimit(stack) - parent.getSlotStack(slot).getCount(), limit - currentCalculatedCount), stack.getCount());
 
-		if (inserted == 0) {
+		if (inserted <= 0) {
 			return stack;
 		}
 
@@ -575,7 +590,7 @@ public class CompressionInventoryPart implements IInventoryPartHandler {
 
 		long amountToSet = amountToInsert + parent.getSlotStack(slot).getCount();
 
-		while (amountToSet / ((long) totalMultiplier * getPrevSlotMultiplier(slot)) > 0 && slotDefinitions.containsKey(slot - 1) && slotDefinitions.get(slot - 1).isAccessible()) {
+		while (getPrevSlotMultiplier(slot) > 1 && amountToSet / ((long) totalMultiplier * getPrevSlotMultiplier(slot)) > 0 && slotDefinitions.containsKey(slot - 1) && slotDefinitions.get(slot - 1).isAccessible()) {
 			totalMultiplier *= getPrevSlotMultiplier(slot);
 			slot--;
 			amountToSet += (long) parent.getSlotStack(slot).getCount() * totalMultiplier;

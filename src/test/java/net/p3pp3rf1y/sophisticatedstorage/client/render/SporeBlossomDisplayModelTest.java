@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.common.model.TransformationHelper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +36,24 @@ class SporeBlossomDisplayModelTest {
 	static void setup() {
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
+	}
+
+	@AfterEach
+	void clearCache() {
+		SporeBlossomDisplayModel.clearCache();
+	}
+
+	@Test
+	void cachesOneWrapperPerModelInstanceUntilCleared() {
+		ItemStack stack = new ItemStack(Items.SPORE_BLOSSOM);
+		BakedModel original = getOriginalModel();
+		BakedModel blossom = SporeBlossomDisplayModel.wrap(stack, original);
+		assertSame(blossom, SporeBlossomDisplayModel.wrap(new ItemStack(Items.SPORE_BLOSSOM), original));
+		assertNotSame(blossom, SporeBlossomDisplayModel.wrap(stack, getOriginalModel()));
+
+		SporeBlossomDisplayModel.clearCache();
+
+		assertNotSame(blossom, SporeBlossomDisplayModel.wrap(stack, original));
 	}
 
 	@Test

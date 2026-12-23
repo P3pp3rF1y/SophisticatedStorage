@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.player.LocalPlayer;
@@ -170,11 +171,16 @@ public class ClientEventHandler {
 	private static boolean tryCallSort(Screen gui) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null && mc.player.containerMenu instanceof StorageContainerMenu container && gui instanceof StorageScreen screen) {
+			int screenWidth = mc.getWindow().getScreenWidth();
+			int screenHeight = mc.getWindow().getScreenHeight();
+			if (screenWidth <= 0 || screenHeight <= 0) {
+				return false;
+			}
 			MouseHandler mh = mc.mouseHandler;
-			double mouseX = mh.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
-			double mouseY = mh.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
+			double mouseX = mh.xpos() * mc.getWindow().getGuiScaledWidth() / screenWidth;
+			double mouseY = mh.ypos() * mc.getWindow().getGuiScaledHeight() / screenHeight;
 			Slot selectedSlot = screen.findSlot(mouseX, mouseY);
-			if (selectedSlot == null || container.isNotPlayersInventorySlot(selectedSlot.index)) {
+			if ((selectedSlot == null && !(screen.getFocused() instanceof EditBox)) || (selectedSlot != null && container.isNotPlayersInventorySlot(selectedSlot.index))) {
 				container.sort();
 				return true;
 			}
@@ -204,6 +210,7 @@ public class ClientEventHandler {
 	private static void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {
 		event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
 			CompressiumDisplayModel.clearCache();
+			SporeBlossomDisplayModel.clearCache();
 			LimitedBarrelRenderer.clearCountCache();
 			BarrelDynamicModelBase.invalidateCache();
 			BarrelBakedModelBase.invalidateCache();

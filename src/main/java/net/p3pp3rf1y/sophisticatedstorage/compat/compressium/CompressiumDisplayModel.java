@@ -45,7 +45,7 @@ public class CompressiumDisplayModel extends BakedModelWrapper<BakedModel> {
 	private CompressiumDisplayModel(BakedModel original, AlphaMask mask) {
 		super(original);
 		for (Direction direction : Direction.values()) {
-			quads.put(direction, bakeFaceQuads(original.getParticleIcon(), mask, direction));
+			quads.put(direction, bakeMergedCompressiumFaceQuads(original.getParticleIcon(), mask, direction));
 		}
 		ItemTransforms source = original.getTransforms();
 		ItemTransform fixed = source.getTransform(ItemTransforms.TransformType.FIXED);
@@ -70,35 +70,40 @@ public class CompressiumDisplayModel extends BakedModelWrapper<BakedModel> {
 		if (cached != null) {
 			return cached;
 		}
-		BakedModel replacement = loadModel(name, model);
-		MODELS.put(key, replacement);
-		return replacement;
+		try {
+			BakedModel replacement = loadModel(name, model);
+			MODELS.put(key, replacement);
+			return replacement;
+		} catch (IOException e) {
+			return model;
+		}
 	}
 
-	private static BakedModel loadModel(ResourceLocation name, BakedModel original) {
+	private static BakedModel loadModel(ResourceLocation name, BakedModel original) throws IOException {
 		String path = name.getPath();
 		int separator = path.lastIndexOf('_');
 		if (separator < 0) {
 			return original;
 		}
+		int tier;
 		try {
-			int tier = Integer.parseInt(path.substring(separator + 1));
-			if (tier < 1 || tier > 9) {
-				return original;
-			}
-			ResourceLocation texture = new ResourceLocation("compressium", "textures/block/layer_" + tier + ".png");
-			try (Resource resource = Minecraft.getInstance().getResourceManager().getResource(texture);
-					NativeImage image = NativeImage.read(resource.getInputStream())) {
-				int[] alpha = new int[image.getWidth() * image.getHeight()];
-				for (int y = 0; y < image.getHeight(); y++) {
-					for (int x = 0; x < image.getWidth(); x++) {
-						alpha[y * image.getWidth() + x] = NativeImage.getA(image.getPixelRGBA(x, y));
-					}
-				}
-				return new CompressiumDisplayModel(original, new AlphaMask(image.getWidth(), image.getHeight(), alpha));
-			}
-		} catch (IOException | NumberFormatException e) {
+			tier = Integer.parseInt(path.substring(separator + 1));
+		} catch (NumberFormatException e) {
 			return original;
+		}
+		if (tier < 1 || tier > 9) {
+			return original;
+		}
+		ResourceLocation texture = new ResourceLocation("compressium", "textures/block/layer_" + tier + ".png");
+		try (Resource resource = Minecraft.getInstance().getResourceManager().getResource(texture);
+				NativeImage image = NativeImage.read(resource.getInputStream())) {
+			int[] alpha = new int[image.getWidth() * image.getHeight()];
+			for (int y = 0; y < image.getHeight(); y++) {
+				for (int x = 0; x < image.getWidth(); x++) {
+					alpha[y * image.getWidth() + x] = NativeImage.getA(image.getPixelRGBA(x, y));
+				}
+			}
+			return new CompressiumDisplayModel(original, new AlphaMask(image.getWidth(), image.getHeight(), alpha));
 		}
 	}
 
@@ -141,21 +146,48 @@ public class CompressiumDisplayModel extends BakedModelWrapper<BakedModel> {
 		return type == ItemTransforms.TransformType.FIXED ? ForgeHooksClient.handlePerspective(this, type, poseStack) : originalModel.handlePerspective(type, poseStack);
 	}
 
-	private static List<BakedQuad> bakeFaceQuads(TextureAtlasSprite baseSprite, AlphaMask alphaMask, Direction direction) {
-		List<BakedQuad> quads = new ArrayList<>(alphaMask.width() * alphaMask.height());
-		float step = 16.0F / alphaMask.width();
-		float verticalStep = 16.0F / alphaMask.height();
-		for (int y = 0; y < alphaMask.height(); y++) {
-			for (int x = 0; x < alphaMask.width(); x++) {
+	private static List<BakedQuad> bakeMergedCompressiumFaceQuads(TextureAtlasSprite baseSprite, AlphaMask alphaMask, Direction direction) {
+		int width = alphaMask.width();
+		int height = alphaMask.height();
+		boolean[] visited = new boolean[width * height];
+		List<BakedQuad> quads = new ArrayList<>();
+		float step = 16.0F / width;
+		float verticalStep = 16.0F / height;
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) {
+				if (visited[y * width + x]) {
+					continue;
+				}
 				int alpha = alphaMask.alpha(x, y);
+				int rectWidth = 1;
+				while (x + rectWidth < width && !visited[y * width + x + rectWidth] && alphaMask.alpha(x + rectWidth, y) == alpha) {
+					rectWidth++;
+				}
+				int rectHeight = 1;
+				outer:
+				while (y + rectHeight < height) {
+					int rowOffset = (y + rectHeight) * width;
+					for (int dx = 0; dx < rectWidth; dx++) {
+						if (visited[rowOffset + x + dx] || alphaMask.alpha(x + dx, y + rectHeight) != alpha) {
+							break outer;
+						}
+					}
+					rectHeight++;
+				}
+				for (int dy = 0; dy < rectHeight; dy++) {
+					int rowOffset = (y + dy) * width;
+					for (int dx = 0; dx < rectWidth; dx++) {
+						visited[rowOffset + x + dx] = true;
+					}
+				}
 				float x0 = x * step;
-				float x1 = (x + 1) * step;
-				float y0 = 16.0F - (y + 1) * verticalStep;
+				float x1 = (x + rectWidth) * step;
+				float y0 = 16.0F - (y + rectHeight) * verticalStep;
 				float y1 = 16.0F - y * verticalStep;
 				float u0 = x * step;
-				float u1 = (x + 1) * step;
+				float u1 = (x + rectWidth) * step;
 				float v0 = y * verticalStep;
-				float v1 = (y + 1) * verticalStep;
+				float v1 = (y + rectHeight) * verticalStep;
 				int multiplier = Math.max(0, 255 - alpha);
 				quads.add(withVertexColor(bakeFaceQuad(baseSprite, direction, x0, y0, x1, y1, u0, v0, u1, v1), grayVertexColor(multiplier)));
 			}
@@ -176,8 +208,13 @@ public class CompressiumDisplayModel extends BakedModelWrapper<BakedModel> {
 			from = new Vector3f(x0, y0, 0.0F);
 			to = new Vector3f(x1, y1, 16.0F);
 		}
+		float[] uvs = switch (direction) {
+			case NORTH, EAST -> new float[] {u1, v0, u0, v1};
+			case UP -> new float[] {u0, v1, u1, v0};
+			default -> new float[] {u0, v0, u1, v1};
+		};
 		return FACE_BAKERY.bakeQuad(from, to,
-				new BlockElementFace(null, -1, "", new BlockFaceUV(new float[] {u0, v0, u1, v1}, 0)),
+				new BlockElementFace(null, -1, "", new BlockFaceUV(uvs, 0)),
 				sprite, direction, BlockModelRotation.X0_Y0, null, true, MODEL_LOCATION);
 	}
 
