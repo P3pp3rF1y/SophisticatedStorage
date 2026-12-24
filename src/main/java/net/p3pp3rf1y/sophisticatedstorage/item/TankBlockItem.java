@@ -93,7 +93,7 @@ public class TankBlockItem extends BlockItem {
 			private final LazyOptional<IFluidHandlerItem> fluid = LazyOptional.of(() -> TankItemStorageWrapper.getCapability(stack));
 			@Override
 			public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable Direction side) {
-				return cap == ForgeCapabilities.FLUID_HANDLER_ITEM ? fluid.cast() : LazyOptional.empty();
+				return cap == ForgeCapabilities.FLUID_HANDLER_ITEM && !TankItemContents.flag(stack, "packed", false) ? fluid.cast() : LazyOptional.empty();
 			}
 		};
 	}
@@ -110,6 +110,9 @@ public class TankBlockItem extends BlockItem {
 	}
 
 	public static Mode getMode(ItemStack stack) {
+		if (TankItemContents.flag(stack, "packed", false)) {
+			return Mode.PLACE_TANK;
+		}
 		String name = TankItemContents.mode(stack);
 		for (Mode mode : Mode.values()) {
 			if (mode.name.equals(name)) {
@@ -119,6 +122,9 @@ public class TankBlockItem extends BlockItem {
 		return Mode.PLACE_TANK;
 	}
 	public static void cycleMode(ItemStack stack, boolean next) {
+		if (TankItemContents.flag(stack, "packed", false)) {
+			return;
+		}
 		Mode[] modes = Mode.values();
 		TankItemContents.mode(stack, modes[Math.floorMod(getMode(stack).ordinal() + (next ? 1 : -1), modes.length)].name);
 	}
@@ -181,11 +187,12 @@ public class TankBlockItem extends BlockItem {
 	}
 	private boolean transferFluid(Level level, Player player, InteractionHand hand, BlockHitResult hit, IFluidHandlerItem handler, Mode mode) {
 		BlockPos pos = hit.getBlockPos();
-		IFluidHandler target = FluidUtil.getFluidHandler(level, pos, hit.getDirection()).orElse(null);
 		BlockState state = level.getBlockState(pos);
 		if (mode == Mode.COLLECT_FLUID) {
-			return collectFluid(level, player, pos, state, handler, target);
+			return collectFluid(level, player, pos, state, handler, FluidUtil.getFluidHandler(level, pos, hit.getDirection()).orElse(null));
 		}
+		IFluidHandler target = WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).flatMap(tank -> tank.getLiveFluidAccess(true))
+				.or(() -> FluidUtil.getFluidHandler(level, pos, hit.getDirection()).resolve()).orElse(null);
 		if (target != null) {
 			return dispenseIntoContainer(level, pos, handler, target);
 		}
@@ -320,8 +327,7 @@ public class TankBlockItem extends BlockItem {
 		if (!level.isClientSide) {
 			TankBlockEntity primary = below == null ? WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).orElseThrow() : below;
 			if (below == null) {
-				primary.configureGroup(height);
-				primary.restoreStack(context.getItemInHand());
+				primary.restorePlacedStack(context.getItemInHand());
 			} else {
 				primary.extendWith(context.getItemInHand());
 			}

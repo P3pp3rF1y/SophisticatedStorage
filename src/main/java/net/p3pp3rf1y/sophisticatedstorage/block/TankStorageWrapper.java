@@ -14,6 +14,7 @@ import net.p3pp3rf1y.sophisticatedcore.upgrades.tank.TankContainerHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidType;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidUpgradeItem;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 
 import javax.annotation.Nullable;
 
@@ -23,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
@@ -40,7 +42,10 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 	private ItemStackHandler containerInventory;
 	@Nullable
 	private TankContainerHandler containerHandler;
+	@Nullable
+	private TankContainerHandler lockedContainerHandler;
 	private long containerCooldown;
+	private long executedContainerTransfers;
 
 	protected TankStorageWrapper(Runnable persist, Runnable synchronize, Supplier<TankTier> tier, IntSupplier height, BooleanSupplier locked) {
 		super(() -> persist, synchronize, persist);
@@ -48,6 +53,7 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 		this.height = height;
 		this.locked = locked;
 		this.synchronize = synchronize;
+		settingsHandler.addFluidMemoryCategory();
 	}
 
 	public int getCapacity() {
@@ -67,12 +73,27 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 		}
 		if (tankFluidHandler == null) {
 			TankFluidHandler handler = new TankFluidHandler(this::getCapacity, this::getMaxTransfer, this::getWrappedStorageStack, locked,
-					this::shouldVoidFluid, this::persistFluid, synchronize);
+					settingsHandler.getTypeCategory(FluidMemorySettingsCategory.class), this::shouldVoidFluid, this::persistFluid, synchronize);
 			handler.load(getContentsNbt().getCompound(FLUID_TAG));
 			tankFluidHandler = handler;
 		}
 		return tankFluidHandler;
 	}
+
+	public IStorageFluidHandler getFluidAccess(BooleanSupplier endpointLocked, boolean playerInsertion) {
+		return TankFluidHandler.access(this::getTankFluidHandler, endpointLocked, playerInsertion);
+	}
+
+	public void updateFluidLock(boolean locked) {
+		getTankFluidHandler().updateLockMemory(locked);
+	}
+
+	public boolean seedMissingFluidMemory() {
+		FluidMemorySettingsCategory memory = settingsHandler.getTypeCategory(FluidMemorySettingsCategory.class);
+		return !memory.isInitialized()
+				&& memory.setRemembered(FluidStack.loadFluidStackFromNBT(getContentsNbt().getCompound(FLUID_TAG).getCompound(TankFluidHandler.FLUID_TAG)));
+	}
+
 	private int getMaxTransfer() {
 		double adjustedMultiplier = 1 + Config.SERVER.pumpUpgrade.stackMultiplierRatio.get() * (getStackMultiplier() - 1);
 		return (int) Math.min(Integer.MAX_VALUE,
@@ -100,34 +121,70 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 		return containerInventory;
 	}
 	public TankContainerHandler getContainerHandler() {
-		if (isLinkedStorage()) {
-			return ((TankStorageWrapper) getLinkedStorage().orElseThrow()).getContainerHandler();
+		return getContainerHandler(locked.getAsBoolean());
+	}
+
+	private TankContainerHandler getContainerHandler(boolean endpointLocked) {
+		if (endpointLocked) {
+			if (lockedContainerHandler == null) {
+				lockedContainerHandler = createContainerHandler(true, false);
+			}
+			return lockedContainerHandler;
 		}
 		if (containerHandler == null) {
-			containerHandler = new TankContainerHandler(getContainerInventory()) {
-				@Override
-				public FluidStack getContents() {
-					return getTankFluidHandler().getFluidInTank(0);
-				}
-				@Override
-				public int getTankCapacity() {
-					return getCapacity();
-				}
-				@Override
-				public int fill(FluidStack resource, IFluidHandler.FluidAction action, boolean ignoreInOutLimit) {
-					return getTankFluidHandler().fill(resource, action, ignoreInOutLimit);
-				}
-				@Override
-				public FluidStack drain(int maxDrain, IFluidHandler.FluidAction action, boolean ignoreInOutLimit) {
-					return getTankFluidHandler().drain(maxDrain, action, ignoreInOutLimit);
-				}
-			};
+			containerHandler = createContainerHandler(false, false);
 		}
 		return containerHandler;
 	}
+
+	private TankContainerHandler createContainerHandler(boolean endpointLocked, boolean playerInsertion) {
+		return new TankContainerHandler(getContainerInventory()) {
+			@Override
+			public FluidStack getContents() {
+				return getTankFluidHandler().getFluidInTank(0);
+			}
+			@Override
+			public int getTankCapacity() {
+				return getCapacity();
+			}
+			@Override
+			public int fill(FluidStack resource, IFluidHandler.FluidAction action, boolean ignoreInOutLimit) {
+				int accepted = getTankFluidHandler().fill(resource, action, ignoreInOutLimit, endpointLocked, playerInsertion);
+				if (action.execute() && accepted > 0) {
+					executedContainerTransfers++;
+				}
+				return accepted;
+			}
+			@Override
+			public FluidStack drain(int maxDrain, IFluidHandler.FluidAction action, boolean ignoreInOutLimit) {
+				FluidStack drained = getTankFluidHandler().drain(maxDrain, action, ignoreInOutLimit);
+				if (action.execute() && !drained.isEmpty()) {
+					executedContainerTransfers++;
+				}
+				return drained;
+			}
+		};
+	}
+
+	public void interactWithContainer(ItemStack stack, Consumer<ItemStack> updateStack, boolean endpointLocked) {
+		createContainerHandler(endpointLocked, true).interactWithCursorStack(stack, updateStack);
+	}
+
 	public void tickContainers(long gameTime) {
-		if (gameTime >= containerCooldown && getContainerHandler().processContainers()) {
-			containerCooldown = gameTime + 20;
+		tickContainers(gameTime, locked.getAsBoolean());
+	}
+
+	public void tickContainers(long gameTime, boolean endpointLocked) {
+		if (isLinkedStorage()) {
+			((TankStorageWrapper) getLinkedStorage().orElseThrow()).tickContainers(gameTime, endpointLocked);
+			return;
+		}
+		if (gameTime >= containerCooldown) {
+			long before = executedContainerTransfers;
+			getContainerHandler(endpointLocked).processContainers();
+			if (executedContainerTransfers != before) {
+				containerCooldown = gameTime + 20;
+			}
 		}
 	}
 	public boolean hasContainerItems() {
@@ -172,6 +229,10 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 	}
 	void applyPartition(CompoundTag data) {
 		loadCanonicalData(data);
+		publishPartition();
+	}
+
+	void publishPartition() {
 		getUpgradeHandler().setRenderUpgradeItems();
 		save();
 		onUpgradeRefresh();
@@ -182,7 +243,7 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 	}
 	@Override
 	public Optional<IStorageFluidHandler> getFluidHandler() {
-		return isLinkedStorage() ? super.getFluidHandler() : Optional.of(getTankFluidHandler());
+		return Optional.of(isLinkedStorage() ? getFluidAccess(locked, false) : getTankFluidHandler());
 	}
 	@Override
 	public double getMinimumStackMultiplierRequired() {
@@ -238,6 +299,7 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 		tankFluidHandler = null;
 		containerInventory = null;
 		containerHandler = null;
+		lockedContainerHandler = null;
 		super.onContentsNbtUpdated();
 	}
 	@Override
@@ -245,6 +307,7 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 		tankFluidHandler = null;
 		containerInventory = null;
 		containerHandler = null;
+		lockedContainerHandler = null;
 		if (!tag.contains(CONTENTS_TAG)) {
 			tag.put(CONTENTS_TAG, new CompoundTag());
 		}
@@ -258,6 +321,7 @@ public abstract class TankStorageWrapper extends StorageWrapper {
 		tankFluidHandler = null;
 		containerInventory = null;
 		containerHandler = null;
+		lockedContainerHandler = null;
 		super.clearCanonicalStorageData();
 	}
 }

@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageSavedData;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.api.IUpgradeRenderer;
@@ -170,13 +171,55 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 
 	public void setStorageItem(ItemStack storageItem) {
 		if (storageItem.getItem() instanceof TankBlockItem && getLevel() instanceof ServerLevel serverLevel) {
-			TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(serverLevel, storageItem);
+			installServerTankStorage(serverLevel, storageItem);
+		} else {
+			setSyncedStorageStack(storageItem);
+			resetStorageStackCaches();
 		}
+	}
+
+	protected void attachServerTankStorage(ServerLevel serverLevel) {
+		ItemStack storageItem = getSyncedStorageStack();
+		if (storageItem.getItem() instanceof TankBlockItem) {
+			installServerTankStorage(serverLevel, storageItem);
+		}
+	}
+
+	private void installServerTankStorage(ServerLevel serverLevel, ItemStack storageItem) {
+		TankLinkedStorageHostWrapper migratedHost = null;
+		if (isLocked(storageItem) && !WoodStorageBlockItem.isPacked(storageItem)) {
+			if (!StorageBlockEntity.hasLinkedStorageEndpoint(storageItem)) {
+				storageItem = TankItemContents.withLegacyFluidMemory(storageItem);
+			} else if (StorageLinkedStorageResolver.resolveCanonicalHost(serverLevel, storageItem).orElse(null) instanceof TankLinkedStorageHostWrapper host
+					&& host.seedMissingFluidMemory()) {
+				migratedHost = host;
+			}
+		}
+		resetStorageStackCaches();
 		setSyncedStorageStack(storageItem);
+		if (migratedHost != null) {
+			migratedHost.publishFluidMemoryMigration();
+		}
+		TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(serverLevel, storageItem);
+	}
+
+	private void resetStorageStackCaches() {
 		storageWrapper = NoopStorageWrapper.INSTANCE; // reset storage wrapper to force update when it's next requested
 		clientLinkedStorageHost = null;
 		clientLinkedStorageEndpoint = null;
 		updateRenderAttributes = true;
+	}
+
+	@Nullable
+	public IFluidHandler getTankFluidAccess(boolean playerInsertion) {
+		if (!(getStorageWrapper() instanceof TankStorageWrapper tank)) {
+			return null;
+		}
+		if (playerInsertion) {
+			return tank.getFluidAccess(this::isLocked, true);
+		}
+		return new ControllerFluidHandler(
+				() -> getStorageWrapper() instanceof TankStorageWrapper current ? List.of(current.getFluidAccess(this::isLocked, false)) : List.of());
 	}
 
 	public IStorageWrapper getStorageWrapper() {
@@ -185,8 +228,8 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 		}
 		ItemStack storageItem = getSyncedStorageStack();
 		if (StorageBlockEntity.hasLinkedStorageEndpoint(storageItem)) {
-			if (getLevel() instanceof ServerLevel) {
-				return StorageLinkedStorageResolver.resolveServerCanonicalHost(storageItem).orElse(NoopStorageWrapper.INSTANCE);
+			if (getLevel() instanceof ServerLevel serverLevel) {
+				return StorageLinkedStorageResolver.resolveCanonicalHost(serverLevel, storageItem).orElse(NoopStorageWrapper.INSTANCE);
 			}
 			if (clientLinkedStorageHost == null && storageItem.getItem() instanceof TankBlockItem) {
 				LinkedStorageEndpointData endpoint = LinkedStorageStackData.getEndpoint(storageItem);
@@ -431,7 +474,7 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 		}
 		runTickableUpgrades(level);
 		if (getStorageWrapper() instanceof TankStorageWrapper tank) {
-			tank.tickContainers(level.getGameTime());
+			tank.tickContainers(level.getGameTime(), isLocked());
 		}
 		runPickupOnItemEntities(level);
 	}
@@ -534,6 +577,15 @@ public abstract class StorageHolderBase implements ILockable, ICountDisplay, ITi
 		ItemStack storageItem = getSyncedStorageStack();
 		boolean locked = !isLocked(storageItem);
 
+		if (getLevel() instanceof ServerLevel && storageItem.getItem() instanceof TankBlockItem && getStorageWrapper() instanceof TankStorageWrapper tank) {
+			setLocked(locked);
+			if (!isLinkedStorage()) {
+				TankItemContents.setFlag(tank.getWrappedStorageStack(), "locked", locked);
+			}
+			tank.updateFluidLock(locked);
+			setStorageItem(getSyncedStorageStack());
+			return;
+		}
 		if (memorizesItemsWhenLocked()) {
 			if (locked) {
 				getStorageWrapper().getSettingsHandler().getTypeCategory(MemorySettingsCategory.class).selectSlots(0,

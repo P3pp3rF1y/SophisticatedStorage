@@ -1,17 +1,19 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidType;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,14 +27,21 @@ class TankFluidHandlerTest {
 		StorageTankTestBootstrap.bootstrapMinecraft();
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void fillRejectsAnEmptyLockedTankThroughEitherOverload(boolean explicitLimit) {
-		AtomicBoolean locked = new AtomicBoolean(true);
-		TankFluidHandler handler = handler(locked);
-		FluidStack water = componentWater(1000);
+	@Test
+	void fillRejectsAnEmptyLockedTank() {
+		TankFluidHandler handler = handler(new AtomicBoolean(true));
 
-		int filled = explicitLimit ? handler.fill(water, FluidAction.EXECUTE, true) : handler.fill(water, FluidAction.EXECUTE);
+		int filled = handler.fill(componentWater(1000), FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@Test
+	void fillWithExplicitLimitOverrideRejectsAnEmptyLockedTank() {
+		TankFluidHandler handler = handler(new AtomicBoolean(true));
+
+		int filled = handler.fill(componentWater(1000), FluidAction.EXECUTE, true);
 
 		assertEquals(0, filled);
 		assertTrue(handler.getFluidInTank(0).isEmpty());
@@ -90,17 +99,142 @@ class TankFluidHandlerTest {
 	}
 
 	@Test
-	void fillRejectsAnEmptyLockedTankAfterItsPreviousFluidWasDrained() {
+	void fillAcceptsExactRememberedFluidAfterDraining() {
+		TankFluidHandler handler = drainedRememberedTank();
+
+		int filled = handler.fill(componentWater(1000), FluidAction.EXECUTE);
+
+		assertEquals(1000, filled);
+		assertTrue(componentWater(1000).isFluidStackIdentical(handler.getFluidInTank(0)));
+	}
+
+	@Test
+	void unlockedViewRejectsDifferentTagAfterDraining() {
+		TankFluidHandler handler = drainedRememberedTank();
+		int filled = TankFluidHandler.access(() -> handler, () -> false, false).fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@Test
+	void unlockedViewReportsWrongTagInvalidAgainstRememberedFluid() {
+		TankFluidHandler handler = drainedRememberedTank();
+		IStorageFluidHandler unlocked = TankFluidHandler.access(() -> handler, () -> false, false);
+
+		assertFalse(unlocked.isFluidValid(0, new FluidStack(Fluids.WATER, 1000)));
+	}
+
+	@Test
+	void lockedTankRejectsUnrelatedTagFallback() {
+		TankFluidHandler handler = drainedRememberedTank();
+
+		int filled = handler.fill(FluidTags.LAVA, 450, Fluids.LAVA, FluidAction.EXECUTE, true);
+
+		assertEquals(0, filled);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = VoidType.class, names = {"ALWAYS", "STORAGE_OVERFLOW"})
+	void manualVoidOnlyFillDoesNotLearnOrPublish(VoidType voidType) {
+		AtomicInteger changes = new AtomicInteger();
+		FluidMemorySettingsCategory memory = new FluidMemorySettingsCategory(new CompoundTag(), data -> changes.incrementAndGet());
+		TankFluidHandler handler = new TankFluidHandler(() -> 0, () -> 8000, () -> ItemStack.EMPTY, () -> true, memory, (fluid, type) -> type == voidType,
+				changes::incrementAndGet, changes::incrementAndGet);
+		FluidStack water = componentWater(1000);
+
+		int filled = TankFluidHandler.access(() -> handler, () -> true, true).fill(water, FluidAction.EXECUTE);
+
+		assertEquals(1000, filled);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+		assertTrue(memory.getRemembered().isEmpty());
+		assertFalse(handler.isFluidValid(0, water));
+		assertEquals(0, changes.get());
+	}
+
+	@Test
+	void fullTankDoesNotLearnOrPublishAManualFill() {
+		AtomicInteger changes = new AtomicInteger();
+		FluidMemorySettingsCategory memory = new FluidMemorySettingsCategory(new CompoundTag(), data -> changes.incrementAndGet());
+		FluidStack water = componentWater(1000);
+		TankFluidHandler handler = fullTankWithoutMemory(water, memory, changes::incrementAndGet);
+		changes.set(0);
+
+		int filled = TankFluidHandler.access(() -> handler, () -> true, true).fill(water, FluidAction.EXECUTE);
+
+		assertEquals(0, filled);
+		assertTrue(water.isFluidStackIdentical(handler.getFluidInTank(0)));
+		assertTrue(memory.getRemembered().isEmpty());
+		assertEquals(0, changes.get());
+	}
+
+	@Test
+	void drainThroughUnlockedViewDoesNotTeachTheLockedPeer() {
+		FluidMemorySettingsCategory memory = memory();
+		FluidStack water = componentWater(1000);
+		TankFluidHandler handler = fullTankWithoutMemory(water, memory, () -> {
+		});
+		IStorageFluidHandler unlocked = TankFluidHandler.access(() -> handler, () -> false, false);
+		IStorageFluidHandler locked = TankFluidHandler.access(() -> handler, () -> true, false);
+
+		FluidStack drained = unlocked.drain(1000, FluidAction.EXECUTE);
+
+		assertTrue(water.isFluidStackIdentical(drained));
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+		assertTrue(memory.getRemembered().isEmpty());
+		assertFalse(locked.isFluidValid(0, water));
+		assertEquals(0, locked.fill(water, FluidAction.EXECUTE));
+	}
+
+	private static TankFluidHandler fullTankWithoutMemory(FluidStack water, FluidMemorySettingsCategory memory, Runnable onChange) {
+		TankFluidHandler handler = new TankFluidHandler(() -> 1000, () -> 1000, () -> ItemStack.EMPTY, () -> true, memory, (fluid, type) -> false, onChange,
+				onChange);
+		handler.updateLockMemory(true);
+		assertEquals(1000, TankFluidHandler.access(() -> handler, () -> false, false).fill(water, FluidAction.EXECUTE));
+		return handler;
+	}
+
+	@Test
+	void manualSimulationDoesNotInitializeAnEmptyLock() {
+		TankFluidHandler handler = handler(new AtomicBoolean(true));
+		FluidStack water = componentWater(1000);
+
+		int filled = TankFluidHandler.access(() -> handler, () -> true, true).fill(water, FluidAction.SIMULATE);
+
+		assertEquals(1000, filled);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+		assertFalse(handler.isFluidValid(0, water));
+	}
+
+	@Test
+	void manualExecutionRemembersExactTagAfterDraining() {
+		TankFluidHandler handler = handler(new AtomicBoolean(true));
+		FluidStack water = componentWater(1000);
+		TankFluidHandler.access(() -> handler, () -> true, true).fill(water, FluidAction.EXECUTE);
+		handler.drain(1000, FluidAction.EXECUTE);
+
+		assertTrue(handler.isFluidValid(0, water));
+		assertFalse(handler.isFluidValid(0, new FluidStack(Fluids.WATER, 1000)));
+	}
+
+	@Test
+	void unlockingClearsTheRememberedFluid() {
+		TankFluidHandler handler = drainedRememberedTank();
+
+		handler.updateLockMemory(false);
+
+		assertTrue(TankFluidHandler.access(() -> handler, () -> false, false).isFluidValid(0, new FluidStack(Fluids.LAVA, 1000)));
+	}
+
+	private static TankFluidHandler drainedRememberedTank() {
 		AtomicBoolean locked = new AtomicBoolean(false);
 		TankFluidHandler handler = handler(locked);
 		handler.fill(componentWater(1000), FluidAction.EXECUTE);
 		locked.set(true);
-		handler.drain(componentWater(1000), FluidAction.EXECUTE, true);
-
-		int filled = handler.fill(componentWater(1000), FluidAction.EXECUTE);
-
-		assertEquals(0, filled);
-		assertTrue(handler.getFluidInTank(0).isEmpty());
+		handler.updateLockMemory(true);
+		handler.drain(1000, FluidAction.EXECUTE);
+		return handler;
 	}
 
 	@Test
@@ -142,8 +276,8 @@ class TankFluidHandlerTest {
 	void fillAndDrainPersistMutationsAndOnlySynchronizeVisibleChanges(MutationParams params) {
 		AtomicInteger saves = new AtomicInteger();
 		AtomicInteger updates = new AtomicInteger();
-		TankFluidHandler handler = new TankFluidHandler(() -> 8000, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, saves::incrementAndGet,
-				updates::incrementAndGet);
+		TankFluidHandler handler = new TankFluidHandler(() -> 8000, () -> 8000, () -> ItemStack.EMPTY, () -> false, memory(), (fluid, type) -> false,
+				saves::incrementAndGet, updates::incrementAndGet);
 		if (params.initialAmount > 0) {
 			handler.fill(new FluidStack(Fluids.WATER, params.initialAmount), FluidAction.EXECUTE);
 		}
@@ -206,7 +340,7 @@ class TankFluidHandlerTest {
 	}
 
 	private static TankFluidHandler overflowingHandler(AtomicBoolean locked) {
-		return new TankFluidHandler(() -> 1000, () -> ItemStack.EMPTY, locked::get,
+		return new TankFluidHandler(() -> 1000, () -> 1000, () -> ItemStack.EMPTY, locked::get, memory(),
 				(fluid, type) -> type == VoidType.STORAGE_OVERFLOW && fluid.getFluid() == Fluids.WATER, () -> {
 				}, () -> {
 				});
@@ -217,8 +351,13 @@ class TankFluidHandlerTest {
 	}
 
 	private static TankFluidHandler handler(AtomicBoolean locked) {
-		return new TankFluidHandler(() -> 8000, () -> ItemStack.EMPTY, locked::get, (fluid, type) -> false, () -> {
+		return new TankFluidHandler(() -> 8000, () -> 8000, () -> ItemStack.EMPTY, locked::get, memory(), (fluid, type) -> false, () -> {
 		}, () -> {
+		});
+	}
+
+	static FluidMemorySettingsCategory memory() {
+		return new FluidMemorySettingsCategory(new CompoundTag(), data -> {
 		});
 	}
 

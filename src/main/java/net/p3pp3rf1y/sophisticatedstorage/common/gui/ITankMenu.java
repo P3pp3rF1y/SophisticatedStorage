@@ -5,9 +5,13 @@ import net.minecraftforge.fluids.FluidStack;
 public interface ITankMenu {
 	FluidStack getFluid();
 
+	int getFluidAmount();
+
 	int getCapacity();
 
-	void setFluidData(int amount, int capacity);
+	FluidStack getRememberedFluid();
+
+	void setFluidData(int amount, int capacity, FluidStack rememberedFluid);
 
 	void interactWithFluidContainer();
 }

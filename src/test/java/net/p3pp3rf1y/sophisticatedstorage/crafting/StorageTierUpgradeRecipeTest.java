@@ -23,13 +23,15 @@ import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.ChestBlockItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,17 +43,52 @@ class StorageTierUpgradeRecipeTest {
 		Bootstrap.bootStrap();
 	}
 
-	@Test
-	void singleStorageRecipesOnlyMatchUnlinkedOrPrimaryStorage() {
-		ItemStack storage = new ItemStack(ModBlocks.DIAMOND_CHEST_ITEM.get());
-		assertUpgradeEligibility(storage, new StorageTierUpgradeRecipe(shaped(storage)), new StorageTierUpgradeShapelessRecipe(shapeless(storage)));
+	@ParameterizedTest
+	@MethodSource("singleChestEligibilityCases")
+	void matchesShapedSingleChestRecipeOnlyWhenUnlinkedOrPrimary(String endpoint, ItemStack chest, boolean expected) {
+		assertEquals(expected, new StorageTierUpgradeRecipe(shaped(chest)).matches(input(chest), null));
+	}
+
+	@ParameterizedTest
+	@MethodSource("singleChestEligibilityCases")
+	void matchesShapelessSingleChestRecipeOnlyWhenUnlinkedOrPrimary(String endpoint, ItemStack chest, boolean expected) {
+		assertEquals(expected, new StorageTierUpgradeShapelessRecipe(shapeless(chest)).matches(input(chest), null));
+	}
+
+	@ParameterizedTest
+	@MethodSource("doubleChestEligibilityCases")
+	void matchesShapedDoubleChestRecipeOnlyWhenUnlinkedOrPrimary(String endpoint, ItemStack chest, boolean expected) {
+		assertEquals(expected, new DoubleChestTierUpgradeRecipe(shaped(chest)).matches(input(chest), null));
+	}
+
+	@ParameterizedTest
+	@MethodSource("doubleChestEligibilityCases")
+	void matchesShapelessDoubleChestRecipeOnlyWhenUnlinkedOrPrimary(String endpoint, ItemStack chest, boolean expected) {
+		assertEquals(expected, new DoubleChestTierUpgradeShapelessRecipe(shapeless(chest)).matches(input(chest), null));
 	}
 
 	@Test
-	void doubleChestRecipesOnlyMatchUnlinkedOrPrimaryStorage() {
-		ItemStack storage = new ItemStack(ModBlocks.DIAMOND_CHEST_ITEM.get());
-		ChestBlockItem.setDoubleChest(storage, true);
-		assertUpgradeEligibility(storage, new DoubleChestTierUpgradeRecipe(shaped(storage)), new DoubleChestTierUpgradeShapelessRecipe(shapeless(storage)));
+	void assembleShapedRejectsSecondarySingleChestEndpoints() {
+		ItemStack chest = link(singleChest(), false);
+		assertTrue(new StorageTierUpgradeRecipe(shaped(chest)).assemble(input(chest), null).isEmpty());
+	}
+
+	@Test
+	void assembleShapelessRejectsSecondarySingleChestEndpoints() {
+		ItemStack chest = link(singleChest(), false);
+		assertTrue(new StorageTierUpgradeShapelessRecipe(shapeless(chest)).assemble(input(chest), null).isEmpty());
+	}
+
+	@Test
+	void assembleShapedRejectsSecondaryDoubleChestEndpoints() {
+		ItemStack chest = link(doubleChest(), false);
+		assertTrue(new DoubleChestTierUpgradeRecipe(shaped(chest)).assemble(input(chest), null).isEmpty());
+	}
+
+	@Test
+	void assembleShapelessRejectsSecondaryDoubleChestEndpoints() {
+		ItemStack chest = link(doubleChest(), false);
+		assertTrue(new DoubleChestTierUpgradeShapelessRecipe(shapeless(chest)).assemble(input(chest), null).isEmpty());
 	}
 
 	@ParameterizedTest
@@ -88,38 +125,30 @@ class StorageTierUpgradeRecipeTest {
 
 	@ParameterizedTest
 	@MethodSource("tankEligibilityCases")
-	void matchesTankRecipesOnlyWhenUnlinkedOrPrimary(TankEligibility params) {
-		ItemStack tank = new ItemStack(ModBlocks.DIAMOND_TANK_ITEM.get());
-		if (params.state != EndpointState.UNLINKED) {
-			LinkedStorageStackData.setEndpoint(tank, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
-			LinkedStorageStackData.setPrimaryEndpoint(tank, params.state == EndpointState.PRIMARY);
-		}
-		Recipe<CraftingContainer> recipe = params.shapeless
-				? new StorageTierUpgradeShapelessRecipe(shapeless(tank))
-				: new StorageTierUpgradeRecipe(shaped(tank));
-
-		assertEquals(params.state != EndpointState.SECONDARY, recipe.matches(input(tank), null));
+	void matchesShapedTankRecipeOnlyWhenUnlinkedOrPrimary(String endpoint, ItemStack tank, boolean expected) {
+		assertEquals(expected, new StorageTierUpgradeRecipe(shaped(tank)).matches(input(tank), null));
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void assembleRejectsSecondaryTankEndpoints(boolean shapeless) {
-		ItemStack tank = new ItemStack(ModBlocks.DIAMOND_TANK_ITEM.get());
-		LinkedStorageStackData.setEndpoint(tank, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
-		Recipe<CraftingContainer> recipe = shapeless ? new StorageTierUpgradeShapelessRecipe(shapeless(tank)) : new StorageTierUpgradeRecipe(shaped(tank));
-
-		assertTrue(recipe.assemble(input(tank), null).isEmpty());
+	@MethodSource("tankEligibilityCases")
+	void matchesShapelessTankRecipeOnlyWhenUnlinkedOrPrimary(String endpoint, ItemStack tank, boolean expected) {
+		assertEquals(expected, new StorageTierUpgradeShapelessRecipe(shapeless(tank)).matches(input(tank), null));
 	}
 
-	private static Stream<TankEligibility> tankEligibilityCases() {
-		return Stream.of(EndpointState.values()).flatMap(state -> Stream.of(new TankEligibility(false, state), new TankEligibility(true, state)));
+	@Test
+	void assembleShapedRejectsSecondaryTankEndpoints() {
+		ItemStack tank = link(new ItemStack(ModBlocks.DIAMOND_TANK_ITEM.get()), false);
+		assertTrue(new StorageTierUpgradeRecipe(shaped(tank)).assemble(input(tank), null).isEmpty());
 	}
 
-	private enum EndpointState {
-		UNLINKED, SECONDARY, PRIMARY
+	@Test
+	void assembleShapelessRejectsSecondaryTankEndpoints() {
+		ItemStack tank = link(new ItemStack(ModBlocks.DIAMOND_TANK_ITEM.get()), false);
+		assertTrue(new StorageTierUpgradeShapelessRecipe(shapeless(tank)).assemble(input(tank), null).isEmpty());
 	}
 
-	private record TankEligibility(boolean shapeless, EndpointState state) {
+	private static Stream<Arguments> tankEligibilityCases() {
+		return eligibilityCases(() -> new ItemStack(ModBlocks.DIAMOND_TANK_ITEM.get()));
 	}
 
 	private static Stream<TankBlockItem> tankUpgradeTargets() {
@@ -141,6 +170,7 @@ class StorageTierUpgradeRecipeTest {
 		containers.setStackInSlot(3, new ItemStack(Items.BUCKET, 2));
 		tank.getTag().put("tankContainers", containers.serializeNBT());
 		TankItemContents.setFlag(tank, "locked", true);
+		tank.getTag().put("tankFluidMemory", FluidMemorySettingsCategory.writeIdentity(fluid));
 		tank.getTag().putUUID(StorageWrapper.UUID_TAG, UUID.randomUUID());
 		TankItemContents.height(tank, 3);
 		tank.setHoverName(Component.literal("Stored fluid"));
@@ -153,6 +183,7 @@ class StorageTierUpgradeRecipeTest {
 		assertEquals(original.getHoverName(), result.getHoverName());
 		assertEquals(original.getTag().getUUID(StorageWrapper.UUID_TAG), result.getTag().getUUID(StorageWrapper.UUID_TAG));
 		assertTrue(TankItemContents.flag(result, "locked", false));
+		assertEquals(original.getTag().getCompound("tankFluidMemory"), result.getTag().getCompound("tankFluidMemory"));
 		FluidStack fluid = FluidStack.loadFluidStackFromNBT(original.getTag().getCompound("fluidContents"));
 		FluidStack restored = FluidStack.loadFluidStackFromNBT(result.getTag().getCompound("fluidContents"));
 		assertTrue(fluid.isFluidEqual(restored));
@@ -165,24 +196,33 @@ class StorageTierUpgradeRecipeTest {
 		assertEquals(slots, result.getTag().getInt(StorageWrapper.NUMBER_OF_UPGRADE_SLOTS_TAG));
 	}
 
-	private static void assertUpgradeEligibility(ItemStack storage, Recipe<CraftingContainer> shaped, Recipe<CraftingContainer> shapeless) {
-		CraftingContainer input = input(storage);
-		boolean shapedUnlinkedMatches = shaped.matches(input, null);
-		boolean shapelessUnlinkedMatches = shapeless.matches(input, null);
+	private static Stream<Arguments> singleChestEligibilityCases() {
+		return eligibilityCases(StorageTierUpgradeRecipeTest::singleChest);
+	}
+
+	private static Stream<Arguments> doubleChestEligibilityCases() {
+		return eligibilityCases(StorageTierUpgradeRecipeTest::doubleChest);
+	}
+
+	private static Stream<Arguments> eligibilityCases(Supplier<ItemStack> item) {
+		return Stream.of(Arguments.of("unlinked", item.get(), true), Arguments.of("primary", link(item.get(), true), true),
+				Arguments.of("secondary", link(item.get(), false), false));
+	}
+
+	private static ItemStack singleChest() {
+		return new ItemStack(ModBlocks.DIAMOND_CHEST_ITEM.get());
+	}
+
+	private static ItemStack doubleChest() {
+		ItemStack chest = singleChest();
+		ChestBlockItem.setDoubleChest(chest, true);
+		return chest;
+	}
+
+	private static ItemStack link(ItemStack storage, boolean primary) {
 		LinkedStorageStackData.setEndpoint(storage, new LinkedStorageEndpointData(UUID.randomUUID(), UUID.randomUUID()));
-		boolean shapedSecondaryMatches = shaped.matches(input, null);
-		boolean shapelessSecondaryMatches = shapeless.matches(input, null);
-		ItemStack shapedSecondaryResult = shaped.assemble(input, null);
-		ItemStack shapelessSecondaryResult = shapeless.assemble(input, null);
-		LinkedStorageStackData.setPrimaryEndpoint(storage, true);
-		assertTrue(shapedUnlinkedMatches);
-		assertTrue(shapelessUnlinkedMatches);
-		assertFalse(shapedSecondaryMatches);
-		assertFalse(shapelessSecondaryMatches);
-		assertTrue(shapedSecondaryResult.isEmpty());
-		assertTrue(shapelessSecondaryResult.isEmpty());
-		assertTrue(shaped.matches(input, null));
-		assertTrue(shapeless.matches(input, null));
+		LinkedStorageStackData.setPrimaryEndpoint(storage, primary);
+		return storage;
 	}
 
 	private static CraftingContainer input(ItemStack storage) {

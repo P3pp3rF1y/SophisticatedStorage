@@ -16,6 +16,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -522,18 +523,16 @@ class TankStorageWrapperTest {
 		assertTrue(capability.getFluidInTank(0).isEmpty());
 	}
 	@Test
-	void fillRetainedItemCapabilityRejectsNewlyLockedEmptyStorage() {
+	void fillRetainedItemCapabilityIgnoresLockMetadataOnAnUnpackedItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		FluidStack water = new FluidStack(Fluids.WATER, 1000);
 		TankItemContents.setFlag(stack, "locked", true);
-		ItemStack original = stack.copy();
-
 		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
 
-		assertEquals(0, filled);
-		assertTrue(capability.getFluidInTank(0).isEmpty());
-		assertTrue(ItemStack.isSameItemSameTags(original, stack));
+		assertEquals(1000, filled);
+		assertTrue(water.isFluidStackIdentical(capability.getFluidInTank(0)));
+		assertFalse(TankItemContents.read(stack).contains(StorageWrapper.SETTINGS_TAG));
 	}
 	@Test
 	void fillRetainedItemCapabilityExecutesAfterUnlocking() {
@@ -563,7 +562,7 @@ class TankStorageWrapperTest {
 		assertTrue(ItemStack.isSameItemSameTags(empty, stack));
 	}
 	@Test
-	void isFluidValidRetainedItemCapabilityRejectsWaterWhenLockedAndEmpty() {
+	void isFluidValidRetainedItemCapabilityAcceptsWaterOnAnUnpackedEmptyItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		TankItemContents.setFlag(stack, "locked", true);
@@ -571,10 +570,10 @@ class TankStorageWrapperTest {
 
 		boolean valid = capability.isFluidValid(0, water);
 
-		assertFalse(valid);
+		assertTrue(valid);
 	}
 	@Test
-	void isFluidValidRetainedItemCapabilityRejectsLavaWhenLockedAndEmpty() {
+	void isFluidValidRetainedItemCapabilityAcceptsLavaOnAnUnpackedEmptyItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		TankItemContents.setFlag(stack, "locked", true);
@@ -582,7 +581,7 @@ class TankStorageWrapperTest {
 
 		boolean valid = capability.isFluidValid(0, lava);
 
-		assertFalse(valid);
+		assertTrue(valid);
 	}
 	@Test
 	void isFluidValidRetainedItemCapabilityAcceptsMatchingContentsWhenLocked() {
@@ -698,20 +697,17 @@ class TankStorageWrapperTest {
 		assertTrue(capability.getFluidInTank(0).isEmpty());
 	}
 	@Test
-	void fillRetainedItemCapabilityRejectsLockedStorageAfterDraining() {
+	void fillRetainedItemCapabilityAcceptsAnUnpackedItemAfterDraining() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		IFluidHandlerItem capability = TankItemStorageWrapper.getCapability(stack);
 		FluidStack water = new FluidStack(Fluids.WATER, 1000);
 		capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
 		TankItemContents.setFlag(stack, "locked", true);
 		capability.drain(1000, IFluidHandler.FluidAction.EXECUTE);
-		ItemStack empty = stack.copy();
-
 		int filled = capability.fill(water, IFluidHandler.FluidAction.EXECUTE);
 
-		assertEquals(0, filled);
-		assertTrue(capability.getFluidInTank(0).isEmpty());
-		assertTrue(ItemStack.isSameItemSameTags(empty, stack));
+		assertEquals(1000, filled);
+		assertTrue(water.isFluidStackIdentical(capability.getFluidInTank(0)));
 	}
 	@Test
 	void onItemUseFirstConsumesOnlyOneMatchingPortableTankInCreative() {
@@ -766,6 +762,7 @@ class TankStorageWrapperTest {
 		when(level.isClientSide()).thenReturn(true);
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		tank.getStorageWrapper().getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 6000), IFluidHandler.FluidAction.EXECUTE);
 
 		IFluidHandler capability = tank.getExternalFluidHandler(null);
@@ -856,8 +853,10 @@ class TankStorageWrapperTest {
 	@Test
 	void getExternalFluidHandlerStopsServingRemovedPhysicalOwners() {
 		ServerLevel level = mock(ServerLevel.class);
+		when(level.getLightEngine()).thenReturn(mock(LevelLightEngine.class));
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		IFluidHandler retained = tank.getExternalFluidHandler(null);
 		retained.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
 		tank.setRemoved();
@@ -918,8 +917,10 @@ class TankStorageWrapperTest {
 	@ValueSource(booleans = {false, true})
 	void getControllerFluidHandlerResolvesCurrentNativeMembership(boolean removed) {
 		ServerLevel level = mock(ServerLevel.class);
+		when(level.getLightEngine()).thenReturn(mock(LevelLightEngine.class));
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		StorageBlockEntity ordinary = mock(StorageBlockEntity.class);
 		List<IControllableStorage> members = new ArrayList<>(List.of(ordinary, tank));
 		ControllerBlockEntity controller = new ControllerBlockEntity(BlockPos.ZERO.west(), ModBlocks.CONTROLLER.get().defaultBlockState()) {
@@ -943,8 +944,10 @@ class TankStorageWrapperTest {
 	@Test
 	void drainUsesAReaddedMemberThroughTheRetainedControllerHandler() {
 		ServerLevel level = mock(ServerLevel.class);
+		when(level.getLightEngine()).thenReturn(mock(LevelLightEngine.class));
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		tank.getStorageWrapper().getTankFluidHandler().fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
 		List<IControllableStorage> members = new ArrayList<>(List.of(tank));
 		ControllerBlockEntity controller = new ControllerBlockEntity(BlockPos.ZERO.west(), ModBlocks.CONTROLLER.get().defaultBlockState()) {

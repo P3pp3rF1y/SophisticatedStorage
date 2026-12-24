@@ -9,12 +9,14 @@ import net.p3pp3rf1y.sophisticatedcore.common.gui.SortBy;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageStackData;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 
 public final class TankItemContents {
 	private static final String FLUID_CONTENTS_TAG = "fluidContents";
 	private static final String UPGRADES_TAG = "tankUpgrades";
 	private static final String CONTAINERS_TAG = "tankContainers";
 	private static final String HEIGHT_TAG = "tankHeight";
+	private static final String FLUID_MEMORY_TAG = "tankFluidMemory";
 	private TankItemContents() {
 	}
 	public static int height(ItemStack stack) {
@@ -58,6 +60,11 @@ public final class TankItemContents {
 		contents.put(TankStorageWrapper.CONTAINERS_TAG, readInventory(itemTag, CONTAINERS_TAG, 4));
 		CompoundTag data = new CompoundTag();
 		data.put(StorageWrapper.CONTENTS_TAG, contents);
+		if (itemTag.contains(FLUID_MEMORY_TAG, Tag.TAG_COMPOUND)) {
+			CompoundTag settings = new CompoundTag();
+			settings.put(FluidMemorySettingsCategory.NAME, itemTag.getCompound(FLUID_MEMORY_TAG).copy());
+			data.put(StorageWrapper.SETTINGS_TAG, settings);
+		}
 		data.putInt(StorageWrapper.NUMBER_OF_UPGRADE_SLOTS_TAG, upgradeSlots);
 		data.putString(StorageWrapper.SORT_BY_TAG,
 				itemTag.contains(StorageWrapper.SORT_BY_TAG) ? itemTag.getString(StorageWrapper.SORT_BY_TAG) : SortBy.NAME.getSerializedName());
@@ -77,6 +84,35 @@ public final class TankItemContents {
 		itemTag.putString(StorageWrapper.SORT_BY_TAG, SortBy.fromName(data.getString(StorageWrapper.SORT_BY_TAG)).getSerializedName());
 		writeInventory(itemTag, UPGRADES_TAG, contents.getCompound(UpgradeHandler.UPGRADE_INVENTORY_TAG));
 		writeInventory(itemTag, CONTAINERS_TAG, contents.getCompound(TankStorageWrapper.CONTAINERS_TAG));
+		CompoundTag settings = data.getCompound(StorageWrapper.SETTINGS_TAG);
+		if (settings.contains(FluidMemorySettingsCategory.NAME, Tag.TAG_COMPOUND)) {
+			itemTag.put(FLUID_MEMORY_TAG, settings.getCompound(FluidMemorySettingsCategory.NAME).copy());
+		} else {
+			clearFluidMemory(stack);
+		}
+	}
+
+	public static ItemStack withLegacyFluidMemory(ItemStack stack) {
+		if (!flag(stack, "locked", false) || (stack.getTag() != null && stack.getTag().contains(FLUID_MEMORY_TAG))) {
+			return stack;
+		}
+		ItemStack initialized = stack.copy();
+		FluidStack contents = FluidStack.loadFluidStackFromNBT(initialized.getOrCreateTag().getCompound(FLUID_CONTENTS_TAG));
+		initialized.getOrCreateTag().put(FLUID_MEMORY_TAG, FluidMemorySettingsCategory.writeIdentity(contents));
+		return initialized;
+	}
+
+	static void clearFluidMemory(ItemStack stack) {
+		if (stack.getTag() != null) {
+			stack.getTag().remove(FLUID_MEMORY_TAG);
+		}
+	}
+
+	public static void prepareDrop(ItemStack stack) {
+		if (!flag(stack, "packed", false) && stack.getTag() != null) {
+			stack.getTag().remove("locked");
+			clearFluidMemory(stack);
+		}
 	}
 
 	public static boolean hasContents(ItemStack stack) {
@@ -95,7 +131,7 @@ public final class TankItemContents {
 		CompoundTag tag = stack.getTag();
 		return tag != null && (tag.contains(HEIGHT_TAG) || tag.contains(StorageWrapper.UUID_TAG) || tag.contains(StorageWrapper.NUMBER_OF_UPGRADE_SLOTS_TAG)
 				|| hasContents(stack) || tag.contains("locked") || tag.contains("lockVisible") || tag.contains("showsTier") || tag.contains("upgradesVisible")
-				|| tag.contains("packed") || LinkedStorageStackData.getEndpoint(stack) != null);
+				|| tag.contains("packed") || tag.contains(FLUID_MEMORY_TAG) || LinkedStorageStackData.getEndpoint(stack) != null);
 	}
 
 	private static CompoundTag readInventory(CompoundTag itemTag, String key, int slots) {

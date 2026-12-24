@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedstorage.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.*;
+import net.p3pp3rf1y.sophisticatedcore.settings.memory.MemorySettingsCategory;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.ITickableUpgrade;
 import net.p3pp3rf1y.sophisticatedcore.util.NBTHelper;
 import net.p3pp3rf1y.sophisticatedcore.util.WorldHelper;
@@ -48,6 +50,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	private boolean suppressRemoval;
 	private boolean creativePlayerRemoval;
 	private boolean unloaded;
+	private boolean fluidReady;
 	private final SophisticatedOpenersCounter openers = new SophisticatedOpenersCounter() {
 		@Override
 		protected void onOpen(Level level, BlockPos pos, BlockState state) {
@@ -220,7 +223,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 			return Optional.empty();
 		}
 		FluidStack existingFluid = storage.getTankFluidHandler().getFluidInTank(0);
-		if (!existingFluid.isEmpty() && !incomingFluid.isEmpty() && !existingFluid.isFluidEqual(incomingFluid)) {
+		if (!incomingFluid.isEmpty() && !storage.getFluidAccess(this::isLocked, false).isFluidValid(0, incomingFluid)) {
 			return Optional.empty();
 		}
 		int combinedHeight = height + TankItemContents.height(stack);
@@ -304,7 +307,14 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 			getPrimary().ifPresent(TankBlockEntity::toggleLock);
 			return;
 		}
+		if (!packed && level instanceof ServerLevel && !isSecondaryLinkedStorageEndpoint(level)
+				&& getLocalWrapper().getLinkedStorage().orElse(null) instanceof TankLinkedStorageHostWrapper host) {
+			host.installPrimaryLock(!isLocked());
+		}
 		super.toggleLock();
+		if (level instanceof ServerLevel) {
+			getStorageWrapper().updateFluidLock(isLocked());
+		}
 		updateLinkedCarrier();
 	}
 	public void pack() {
@@ -320,14 +330,24 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		if (level == null) {
 			throw new IllegalStateException("Cannot configure a tank before it has a level");
 		}
+		List<TankBlockEntity> segments = new ArrayList<>(newHeight);
 		for (int index = 0; index < newHeight; index++) {
-			TankBlockEntity segment = WorldHelper.getBlockEntity(level, worldPosition.above(index), TankBlockEntity.class).orElseThrow();
-			segment.removeFromController();
+			segments.add(WorldHelper.getBlockEntity(level, worldPosition.above(index), TankBlockEntity.class).orElseThrow());
+		}
+		for (int index = 0; index < newHeight; index++) {
+			TankBlockEntity segment = segments.get(index);
 			segment.primaryOffset = normalizePrimaryOffset(worldPosition.subtract(segment.worldPosition));
 			segment.height = index == 0 ? newHeight : 1;
+		}
+		for (int index = 0; index < newHeight; index++) {
+			TankBlockEntity segment = segments.get(index);
+			segment.removeFromController();
 			if (index > 0) {
 				segment.getLocalWrapper().clearCanonicalStorageData();
 			}
+		}
+		for (int index = 0; index < newHeight; index++) {
+			TankBlockEntity segment = segments.get(index);
 			level.setBlock(segment.worldPosition, segment.getBlockState().setValue(TankBlock.FACING, getBlockState().getValue(TankBlock.FACING))
 					.setValue(TankBlock.FORM, TankForm.at(index, newHeight)).setValue(TankBlock.SHOW_TIER, shouldShowTier()).setValue(TankBlock.PACKED, packed),
 					Block.UPDATE_CLIENTS);
@@ -338,6 +358,15 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		updateLinkedCarrier();
 		reregisterWithController();
 	}
+
+	@Override
+	public void unregisterControllerListeners() {
+		TankStorageWrapper wrapper = getLocalWrapper();
+		wrapper.getInventoryForInputOutput().unregisterStackKeyListeners();
+		wrapper.getSettingsHandler().getTypeCategory(MemorySettingsCategory.class).unregisterListeners();
+		wrapper.getInventoryHandler().unregisterFilterItemsChangeListener();
+	}
+
 	public boolean canChangeTier(TankTier target) {
 		if (!isPrimary() || packed || level == null || level.isClientSide || isSecondaryLinkedStorageEndpoint(level)) {
 			return false;
@@ -419,19 +448,123 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		return getLiveFluidHandlers().isEmpty() ? null : new ControllerFluidHandler(this::getLiveFluidHandlers);
 	}
 	private List<IFluidHandler> getLiveFluidHandlers() {
-		if (level == null || isRemoved() || unloaded || isPacked()) {
-			return List.of();
-		}
-		return getPrimary().filter(primary -> !primary.isRemoved() && !primary.unloaded)
-				.map(primary -> List.<IFluidHandler>of(new ContentsFilteredFluidHandler(primary.getStorageWrapper().getTankFluidHandler(), primary::isLocked)))
-				.orElseGet(List::of);
+		return getLiveFluidAccess(false, true).map(List::of).orElseGet(List::of);
 	}
+
+	public Optional<IFluidHandler> getLiveFluidAccess(boolean playerInsertion) {
+		return getLiveFluidAccess(playerInsertion, false);
+	}
+
+	private Optional<IFluidHandler> getLiveFluidAccess(boolean playerInsertion, boolean requireReady) {
+		if (level == null || isRemoved() || unloaded || requireReady && !fluidReady) {
+			return Optional.empty();
+		}
+		return getPrimary().filter(primary -> !primary.isRemoved() && !primary.unloaded && !primary.packed && (!requireReady || primary.fluidReady))
+				.map(primary -> primary.getStorageWrapper().getFluidAccess(primary::isLocked, playerInsertion));
+	}
+
+	@Override
+	public void setLevel(Level level) {
+		boolean newAttachment = getLevel() != level;
+		super.setLevel(level);
+		if (!newAttachment) {
+			return;
+		}
+		fluidReady = false;
+		if (!(level instanceof ServerLevel serverLevel) || !isPrimary()) {
+			return;
+		}
+		LinkedStorageEndpointData endpoint = getLinkedStorageEndpointData();
+		if (endpoint != null && installTankHost(serverLevel, endpoint) == null) {
+			getLocalWrapper().clearCanonicalStorageData();
+		}
+	}
+
 	@Override
 	public void onLoad() {
 		unloaded = false;
+		Level attachment = level;
+		boolean publishLocalMemory = attachment instanceof ServerLevel && getLinkedStorageEndpointData() == null && isPrimary() && isLocked()
+				&& getLocalWrapper().seedMissingFluidMemory();
 		super.onLoad();
+		if (publishLocalMemory) {
+			setChanged();
+			synchronize();
+		}
 		getPrimary().ifPresent(primary -> setModelState(primary.shouldShowTier(), primary.packed));
 		updateFluidLighting();
+		if (fluidReady || attachment == null || level != attachment || isRemoved() || unloaded) {
+			return;
+		}
+		fluidReady = true;
+		invalidateStorageCap();
+		if (fluidReady && level == attachment && !isRemoved() && !unloaded && isPrimary() && attachment.hasChunkAt(worldPosition)) {
+			for (int index = 1; index < height; index++) {
+				WorldHelper.getBlockEntity(attachment, worldPosition.above(index), TankBlockEntity.class)
+						.filter(segment -> segment.fluidReady && segment.getPrimary().orElse(null) == this).ifPresent(TankBlockEntity::invalidateStorageCap);
+			}
+		}
+	}
+
+	@Override
+	void onServerLinkedStorageLoad(ServerLevel serverLevel, LinkedStorageEndpointData endpoint) {
+		bindLinkedStorage(serverLevel, endpoint);
+	}
+
+	@Override
+	void bindLinkedStorage(ServerLevel serverLevel, LinkedStorageEndpointData endpoint) {
+		TankBinding binding = installTankBinding(serverLevel, endpoint);
+		if (binding != null) {
+			publishTankBinding(serverLevel, binding);
+		} else {
+			clearLinkedStorage();
+		}
+	}
+
+	@Nullable
+	private TankBinding installTankBinding(ServerLevel serverLevel, LinkedStorageEndpointData endpoint) {
+		TankLinkedStorageHostWrapper host = installTankHost(serverLevel, endpoint);
+		return host == null ? null : new TankBinding(endpoint, host, isLocked() && host.seedMissingFluidMemory());
+	}
+
+	@Nullable
+	private TankLinkedStorageHostWrapper installTankHost(ServerLevel serverLevel, LinkedStorageEndpointData endpoint) {
+		if (!isLinkedStorageCandidate()) {
+			return null;
+		}
+		LinkedStorageGroupManager manager = LinkedStorageGroupsSavedData.get(serverLevel).manager();
+		TankLinkedStorageHostWrapper host = manager.resolveVirtualHost(endpoint, false).filter(TankLinkedStorageHostWrapper.class::isInstance)
+				.map(TankLinkedStorageHostWrapper.class::cast).orElse(null);
+		if (host == null) {
+			return null;
+		}
+		getLocalWrapper().clearCanonicalStorageData();
+		LinkedStorageEndpointRole role = getEndpointRole(manager, endpoint);
+		installLinkedStorageBinding(endpoint, host, role);
+		if (role == LinkedStorageEndpointRole.PRIMARY) {
+			host.installPrimaryLock(isLocked());
+		}
+		return host;
+	}
+
+	private void publishTankBinding(ServerLevel serverLevel, TankBinding binding) {
+		LinkedStorageGroupManager manager = LinkedStorageGroupsSavedData.get(serverLevel).manager();
+		LinkedStorageEndpointData endpoint = binding.endpoint();
+		if (manager.isPrimaryEndpoint(endpoint.groupId(), endpoint.endpointId())) {
+			manager.updatePrimaryHostDescriptor(endpoint.groupId(), endpoint.endpointId(),
+					new LinkedStorageHostDescriptor(TankLinkedStorageHostWrapper.FACTORY_ID, binding.host().getVirtualCarrierSnapshot().orElseThrow()));
+		}
+		closeMenusForThisBlock();
+		if (binding.memorySeeded()) {
+			binding.host().publishFluidMemoryMigration();
+		}
+		if (!getLocalWrapper().publishLinkedStorage()) {
+			invalidateStorageCap();
+		}
+		finishLinkedStorageBinding(serverLevel, manager, endpoint);
+	}
+
+	private record TankBinding(LinkedStorageEndpointData endpoint, TankLinkedStorageHostWrapper host, boolean memorySeeded) {
 	}
 	@Override
 	public void clearContent() {
@@ -479,6 +612,8 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	@Override
 	public void onChunkUnloaded() {
 		unloaded = true;
+		fluidReady = false;
+		invalidateStorageCap();
 		super.onChunkUnloaded();
 	}
 	private Optional<TankSplitPlan> splitPlan(BlockPos brokenPos) {
@@ -534,6 +669,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		if (packDrop) {
 			TankItemContents.setFlag(drop, "packed", true);
 		}
+		TankItemContents.prepareDrop(drop);
 		removeWholeGroup();
 		Block.popResource(level, brokenPos, drop);
 	}
@@ -635,13 +771,45 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		return stack;
 	}
 	public void restoreStack(ItemStack stack) {
-		getLocalWrapper().applyPartition(TankItemContents.read(stack));
+		packed = false;
+		TankBinding binding = installRestoredStack(stack);
+		publishRestoredStack(stack, binding);
+		updateGroupModelStates();
+	}
+
+	@Nullable
+	private TankBinding installRestoredStack(ItemStack stack) {
+		installSavedLock(TankItemContents.flag(stack, "locked", false));
+		LinkedStorageEndpointData endpoint = LinkedStorageStackData.getEndpoint(stack);
+		if (endpoint != null && level instanceof ServerLevel serverLevel) {
+			TankBinding binding = installTankBinding(serverLevel, endpoint);
+			if (binding != null) {
+				return binding;
+			}
+		}
+		installLinkedStorageBinding(null, null, null);
+		installRestoredPartition(stack);
+		if (endpoint == null && isPrimary() && isLocked() && level instanceof ServerLevel) {
+			getLocalWrapper().seedMissingFluidMemory();
+		}
+		return null;
+	}
+
+	private void installRestoredPartition(ItemStack stack) {
+		getLocalWrapper().loadCanonicalData(TankItemContents.read(stack));
 		NBTHelper.getUniqueId(stack, StorageWrapper.UUID_TAG).ifPresent(uuid -> getLocalWrapper().contentsUuid = uuid);
+	}
+
+	private void publishRestoredStack(ItemStack stack, @Nullable TankBinding binding) {
+		if (binding != null && level instanceof ServerLevel serverLevel) {
+			publishTankBinding(serverLevel, binding);
+			reregisterWithController();
+		} else {
+			getLocalWrapper().publishLinkedStorage();
+			getLocalWrapper().publishPartition();
+		}
 		if (stack.hasCustomHoverName()) {
 			setCustomName(stack.getHoverName());
-		}
-		if (TankItemContents.flag(stack, "locked", false) != isLocked()) {
-			toggleLock();
 		}
 		if (TankItemContents.flag(stack, "lockVisible", true) != shouldShowLock()) {
 			toggleLockVisibility();
@@ -652,18 +820,29 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		if (TankItemContents.flag(stack, "upgradesVisible", false) != shouldShowUpgrades()) {
 			toggleUpgradesVisiblity();
 		}
-		packed = false;
-		updateGroupModelStates();
-		if (level instanceof ServerLevel serverLevel && hasLinkedStorageEndpoint(stack)) {
-			restoreLinkedStorageEndpoint(serverLevel, stack);
+		if (binding != null) {
 			updateLinkedCarrier();
 		}
 	}
 
+	public void restorePlacedStack(ItemStack stack) {
+		packed = false;
+		restoreStackIntoGroup(stack);
+	}
+
+	private void restoreStackIntoGroup(ItemStack stack) {
+		int restoredHeight = TankItemContents.height(stack);
+		TankTier.validateHeight(restoredHeight);
+		primaryOffset = null;
+		height = restoredHeight;
+		TankBinding binding = installRestoredStack(stack);
+		configureGroup(restoredHeight);
+		publishRestoredStack(stack, binding);
+	}
+
 	public void restoreMovingStack(ItemStack stack) {
 		packed = TankItemContents.flag(stack, "packed", false);
-		configureGroup(TankItemContents.height(stack));
-		restoreStack(stack);
+		restoreStackIntoGroup(stack);
 		updateGroupModelStates();
 	}
 
@@ -675,7 +854,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		if (stack.isEmpty() || !(stack.getItem() instanceof TankBlockItem)) {
 			return;
 		}
-		clearLinkedStorage();
+		installLinkedStorageBinding(null, null, null);
 		stack = stack.copy();
 		LinkedStorageStackData.clear(stack);
 		CompoundTag renderData = stack.getOrCreateTag().getCompound(StorageWrapper.RENDER_INFO_TAG);
@@ -689,7 +868,9 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 		primaryOffset = normalizePrimaryOffset(primary == null ? null : primary.subtract(worldPosition));
 		height = isPrimary() ? TankItemContents.height(stack) : 1;
 		packed = TankItemContents.flag(stack, "packed", false);
-		restoreStack(stack);
+		installSavedLock(TankItemContents.flag(stack, "locked", false));
+		installRestoredPartition(stack);
+		publishRestoredStack(stack, null);
 	}
 	public static void tick(Level level, BlockPos pos, TankBlockEntity tank) {
 		if (tank.isPrimary() && !tank.packed && !tank.isSecondaryLinkedStorageEndpoint(level)) {
@@ -733,10 +914,73 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	public void load(CompoundTag tag) {
 		readStructure(tag);
 		super.load(tag);
-		if (tag.contains(CONTENTS_TAG)) {
+		if (!(level instanceof ServerLevel) && tag.contains(CONTENTS_TAG)) {
 			getLocalWrapper().loadCanonicalData(tag.getCompound(CONTENTS_TAG));
 		}
 		readLinkedSnapshot(tag);
+	}
+
+	@Override
+	void loadStorageData(CompoundTag tag) {
+		if (!(level instanceof ServerLevel serverLevel)) {
+			super.loadStorageData(tag);
+			return;
+		}
+
+		installSavedLock(tag.getBoolean("locked"));
+		LinkedStorageEndpointData endpoint = readSavedEndpointTag(tag).map(StorageBlockEntity::readSavedEndpoint).orElse(null);
+		TankBinding binding = endpoint == null ? null : installTankBinding(serverLevel, endpoint);
+		TankStorageWrapper wrapper = getLocalWrapper();
+		boolean hasWrapperData = tag.contains(STORAGE_WRAPPER_TAG, Tag.TAG_COMPOUND);
+		CompoundTag wrapperData = tag.getCompound(STORAGE_WRAPPER_TAG);
+		if (binding != null) {
+			if (hasWrapperData) {
+				wrapper.loadEndpointData(wrapperData);
+			}
+			finishTankDataLoad(tag);
+			publishTankBinding(serverLevel, binding);
+			return;
+		}
+
+		boolean replacingLink = isLinkedStorage() || endpoint != null;
+		installLinkedStorageBinding(null, null, null);
+		if (replacingLink) {
+			wrapper.clearCanonicalStorageData();
+		}
+		boolean hasCanonicalData = endpoint == null && tag.contains(CONTENTS_TAG);
+		boolean localWrapperData = endpoint == null && hasWrapperData;
+		if (localWrapperData) {
+			wrapper.installTankWrapperData(wrapperData);
+		}
+		if (hasCanonicalData) {
+			wrapper.loadCanonicalData(tag.getCompound(CONTENTS_TAG));
+		}
+		boolean promoted = localWrapperData && !hasCanonicalData && wrapper.promoteSlotNumbersToDefaults();
+		boolean seeded = endpoint == null && isPrimary() && isLocked() && wrapper.seedMissingFluidMemory();
+		if (localWrapperData || hasCanonicalData || replacingLink) {
+			wrapper.onContentsNbtUpdated();
+		}
+		if (replacingLink && !wrapper.publishLinkedStorage()) {
+			invalidateStorageCap();
+		}
+		if (hasWrapperData) {
+			wrapper.loadEndpointData(wrapperData);
+			if (localWrapperData) {
+				wrapper.finishWrapperLoad();
+			}
+		}
+		finishTankDataLoad(tag);
+		if (promoted || seeded || replacingLink) {
+			setChanged();
+		}
+		if (seeded) {
+			synchronize();
+		}
+	}
+
+	private void finishTankDataLoad(CompoundTag tag) {
+		loadSavedControllerLink(tag);
+		loadSynchronizedDataAfterLock(tag);
 	}
 	private void readStructure(CompoundTag tag) {
 		if (tag.contains(PRIMARY_OFFSET_TAG)) {

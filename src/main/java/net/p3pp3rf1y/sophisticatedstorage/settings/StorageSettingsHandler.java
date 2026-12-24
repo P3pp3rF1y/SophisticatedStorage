@@ -38,6 +38,11 @@ public abstract class StorageSettingsHandler extends SettingsHandler {
 
 	protected abstract int getNumberOfDisplayItems();
 
+	public void addFluidMemoryCategory() {
+		addSettingsCategory(getNbt(), FluidMemorySettingsCategory.NAME, () -> {
+		}, FluidMemorySettingsCategory::new);
+	}
+
 	@Override
 	protected CompoundTag getSettingsNbtFromContentsNbt(CompoundTag contentsNbt) {
 		return contentsNbt;

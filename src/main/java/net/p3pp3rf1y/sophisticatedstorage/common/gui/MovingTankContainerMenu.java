@@ -20,10 +20,12 @@ import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageStackData;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.tank.TankUpgradeContainer;
 import net.p3pp3rf1y.sophisticatedcore.util.NoopStorageWrapper;
+import net.p3pp3rf1y.sophisticatedstorage.block.TankItemContents;
 import net.p3pp3rf1y.sophisticatedstorage.block.TankItemStorageWrapper;
 import net.p3pp3rf1y.sophisticatedstorage.block.TankStorageWrapper;
 import net.p3pp3rf1y.sophisticatedstorage.network.StoragePacketHandler;
 import net.p3pp3rf1y.sophisticatedstorage.network.TankMenuUpdateMessage;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,7 @@ public class MovingTankContainerMenu extends StorageContainerMenuBase<IStorageWr
 	private int capacity;
 	private int lastAmount = -1;
 	private int lastCapacity = -1;
+	private FluidStack rememberedFluid = FluidStack.EMPTY;
 
 	public MovingTankContainerMenu(MenuType<?> type, int id, Player player, Entity entity, Supplier<IStorageWrapper> wrapper, Supplier<ItemStack> stack,
 			BooleanSupplier valid) {
@@ -113,14 +116,25 @@ public class MovingTankContainerMenu extends StorageContainerMenuBase<IStorageWr
 	}
 
 	@Override
+	public int getFluidAmount() {
+		return isClientSide() ? amount : getFluid().getAmount();
+	}
+
+	@Override
 	public int getCapacity() {
 		return isClientSide() ? capacity : tank().getCapacity();
 	}
 
 	@Override
-	public void setFluidData(int amount, int capacity) {
+	public FluidStack getRememberedFluid() {
+		return rememberedFluid.copy();
+	}
+
+	@Override
+	public void setFluidData(int amount, int capacity, FluidStack rememberedFluid) {
 		this.amount = amount;
 		this.capacity = capacity;
+		this.rememberedFluid = rememberedFluid.copy();
 	}
 
 	@Override
@@ -128,12 +142,12 @@ public class MovingTankContainerMenu extends StorageContainerMenuBase<IStorageWr
 		if (isClientSide()) {
 			sendToServer(data -> data.putString(ACTION_TAG, CONTAINER_ACTION));
 		} else if (stillValid(player) && getCarried().getCount() <= 1) {
-			tank().getContainerHandler().interactWithCursorStack(getCarried(), result -> {
+			tank().interactWithContainer(getCarried(), result -> {
 				setCarried(result);
 				if (player instanceof ServerPlayer serverPlayer) {
 					serverPlayer.connection.send(new ClientboundContainerSetSlotPacket(-1, incrementStateId(), -1, result));
 				}
-			});
+			}, TankItemContents.flag(stack.get(), "locked", false));
 		}
 	}
 
@@ -150,12 +164,14 @@ public class MovingTankContainerMenu extends StorageContainerMenuBase<IStorageWr
 	public void broadcastChanges() {
 		super.broadcastChanges();
 		if (player instanceof ServerPlayer serverPlayer) {
-			int currentAmount = getFluid().getAmount();
+			int currentAmount = getFluidAmount();
 			int currentCapacity = getCapacity();
-			if (currentAmount != lastAmount || currentCapacity != lastCapacity) {
+			FluidStack currentMemory = tank().getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).getRemembered();
+			if (currentAmount != lastAmount || currentCapacity != lastCapacity || !rememberedFluid.isFluidEqual(currentMemory)) {
 				lastAmount = currentAmount;
 				lastCapacity = currentCapacity;
-				StoragePacketHandler.INSTANCE.sendToClient(serverPlayer, new TankMenuUpdateMessage(containerId, currentAmount, currentCapacity));
+				rememberedFluid = currentMemory;
+				StoragePacketHandler.INSTANCE.sendToClient(serverPlayer, new TankMenuUpdateMessage(containerId, currentAmount, currentCapacity, currentMemory));
 			}
 		}
 	}

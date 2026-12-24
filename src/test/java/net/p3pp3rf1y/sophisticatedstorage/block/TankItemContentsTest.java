@@ -4,14 +4,18 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraftforge.items.ItemStackHandler;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -100,6 +104,109 @@ class TankItemContentsTest {
 		assertFalse(TankItemContents.hasContents(stack));
 		assertTrue(TankItemContents.hasPortableData(stack));
 		assertTrue(ItemStack.isSameItemSameTags(expected, stack));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void snapshotContentsRestoresEmptyRememberedTankSettings(boolean packed) {
+		FluidStack water = rememberedWater();
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(water, packed);
+		ItemStack source = moving.getWrappedStorageStack();
+		ItemStack original = source.copy();
+
+		ItemStack snapshot = MovingTankContents.snapshotContents(source.copy(), moving);
+		TankFluidHandler handler = new TankItemStorageWrapper(snapshot).getTankFluidHandler();
+
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+		assertTrue(TankItemContents.flag(snapshot, "locked", false));
+		assertTrue(rememberedFluid(snapshot).isFluidEqual(water));
+		assertTrue(ItemStack.isSameItemSameTags(original, source));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void fillRejectsDifferentTagsAfterSnapshotRestore(boolean packed) {
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(rememberedWater(), packed);
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving);
+		TankFluidHandler handler = new TankItemStorageWrapper(snapshot).getTankFluidHandler();
+
+		int rejected = handler.fill(new FluidStack(Fluids.WATER, 100), FluidAction.EXECUTE);
+
+		assertEquals(0, rejected);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void fillSimulatesMatchingTagsAfterSnapshotRestore(boolean packed) {
+		FluidStack water = rememberedWater();
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(water, packed);
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving);
+		TankFluidHandler handler = new TankItemStorageWrapper(snapshot).getTankFluidHandler();
+
+		int accepted = handler.fill(new FluidStack(water, 100), FluidAction.SIMULATE);
+
+		assertEquals(100, accepted);
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+	}
+
+	@Test
+	void prepareDropPreservesTheEmptyPackedTanksLockMemory() {
+		FluidStack water = rememberedWater();
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(water, true);
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving);
+		ItemStack drop = snapshot.copy();
+
+		TankItemContents.prepareDrop(drop);
+
+		assertTrue(TankItemContents.flag(drop, "locked", false));
+		assertTrue(rememberedFluid(drop).isFluidEqual(water));
+		assertTrue(ItemStack.isSameItemSameTags(snapshot, drop));
+	}
+
+	@Test
+	void prepareDropClearsLockMemoryOnlyOnTheUnpackedDropCopy() {
+		TankItemStorageWrapper moving = emptyMovingTankRemembering(rememberedWater(), false);
+		moving.getWrappedStorageStack().setHoverName(Component.literal("Moving tank"));
+		ItemStack snapshot = MovingTankContents.snapshotContents(moving.getWrappedStorageStack().copy(), moving);
+		ItemStack original = snapshot.copy();
+		ItemStack drop = snapshot.copy();
+		ItemStack expected = snapshot.copy();
+		expected.removeTagKey("locked");
+		expected.removeTagKey("tankFluidMemory");
+
+		TankItemContents.prepareDrop(drop);
+
+		assertFalse(drop.getTag().contains("locked"));
+		assertFalse(drop.getTag().contains("tankFluidMemory"));
+		assertEquals(Component.literal("Moving tank"), drop.getHoverName());
+		assertTrue(ItemStack.isSameItemSameTags(expected, drop));
+		assertEquals(expected.getCount(), drop.getCount());
+		assertTrue(TankItemContents.flag(snapshot, "locked", false));
+		assertTrue(snapshot.getTag().contains("tankFluidMemory"));
+		assertTrue(ItemStack.isSameItemSameTags(original, snapshot));
+	}
+
+	private static TankItemStorageWrapper emptyMovingTankRemembering(FluidStack water, boolean packed) {
+		ItemStack original = new ItemStack(ModBlocks.TANK_ITEM.get());
+		TankItemStorageWrapper moving = new TankItemStorageWrapper(original);
+		moving.getTankFluidHandler().fill(water, FluidAction.EXECUTE);
+		TankItemContents.setFlag(original, "locked", true);
+		moving.updateFluidLock(true);
+		moving.getTankFluidHandler().drain(water.getAmount(), FluidAction.EXECUTE);
+		TankItemContents.setFlag(original, "packed", packed);
+		return moving;
+	}
+
+	private static FluidStack rememberedWater() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		water.getOrCreateTag().putString("identity", "Distinct fluid");
+		return water;
+	}
+
+	private static FluidStack rememberedFluid(ItemStack stack) {
+		CompoundTag settings = TankItemContents.read(stack).getCompound(StorageWrapper.SETTINGS_TAG);
+		return FluidMemorySettingsCategory.readIdentity(settings.getCompound(FluidMemorySettingsCategory.NAME));
 	}
 
 	private static ItemStack portableTank() {

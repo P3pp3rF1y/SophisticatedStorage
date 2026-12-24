@@ -105,7 +105,7 @@ class ControllerFluidHandlerTest {
 	}
 
 	private static TankFluidHandler tank() {
-		return new TankFluidHandler(() -> 1000, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
+		return new TankFluidHandler(() -> 1000, () -> 1000, () -> ItemStack.EMPTY, () -> false, TankFluidHandlerTest.memory(), (fluid, type) -> false, () -> {
 		}, () -> {
 		});
 	}

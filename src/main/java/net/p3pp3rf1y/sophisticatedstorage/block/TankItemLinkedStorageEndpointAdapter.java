@@ -37,6 +37,7 @@ public final class TankItemLinkedStorageEndpointAdapter implements ILinkedStorag
 	@Override
 	public void bindEndpoint(ServerLevel level, ItemStack stack, LinkedStorageEndpointData endpoint) {
 		TankItemContents.clearContents(stack);
+		TankItemContents.clearFluidMemory(stack);
 		LinkedStorageStackData.setEndpoint(stack, endpoint);
 		LinkedStorageStackData.setPrimaryEndpoint(stack,
 				LinkedStorageGroupsSavedData.get(level).manager().isPrimaryEndpoint(endpoint.groupId(), endpoint.endpointId()));
@@ -54,13 +55,21 @@ public final class TankItemLinkedStorageEndpointAdapter implements ILinkedStorag
 				.ifPresent(host -> {
 					TankTier tier = ((TankBlock) ((TankBlockItem) stack.getItem()).getBlock()).getTier();
 					int height = height(stack);
-					CompoundTag carrier = TankLinkedStorageHostWrapper.carrier(tier, height, stack.getHoverName(), locked(stack));
+					boolean locked = locked(stack);
+					CompoundTag previous = host.getVirtualCarrierSnapshot().orElseThrow();
+					CompoundTag carrier = TankLinkedStorageHostWrapper.carrier(tier, height, stack.getHoverName(), locked);
 					carrier.put(StorageWrapper.RENDER_INFO_TAG, host.getRenderInfoNbt());
-					if (!carrier.equals(host.getVirtualCarrierSnapshot().orElseThrow())
-							&& host.getTankFluidHandler().getFluidInTank(0).getAmount() <= tier.capacity(height, host.getStackMultiplier())) {
+					if (carrier.equals(previous)) {
+						return;
+					}
+					if (host.getTankFluidHandler().getFluidInTank(0).getAmount() <= tier.capacity(height, host.getStackMultiplier())) {
 						manager.updatePrimaryHostDescriptor(endpoint.groupId(), endpoint.endpointId(),
 								new LinkedStorageHostDescriptor(TankLinkedStorageHostWrapper.FACTORY_ID, carrier));
 						host.changeSize(0, tier.upgradeSlots() - host.getUpgradeHandler().getSlots());
+					} else {
+						host.installPrimaryLock(locked);
+						manager.updatePrimaryHostDescriptor(endpoint.groupId(), endpoint.endpointId(),
+								new LinkedStorageHostDescriptor(TankLinkedStorageHostWrapper.FACTORY_ID, host.getVirtualCarrierSnapshot().orElseThrow()));
 					}
 				});
 	}

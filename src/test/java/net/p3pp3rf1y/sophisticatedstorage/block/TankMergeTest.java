@@ -22,6 +22,7 @@ import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageTierUpgradeItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -212,6 +213,85 @@ class TankMergeTest {
 	private enum MergeCase {
 		UPGRADE_CONFLICT, DIFFERENT_COMPONENTS, DIFFERENT_FLUID, EMPTY
 	}
+
+	@Test
+	void canExtendWithRejectsFluidForAnUnconfiguredLockedOwner() {
+		TankBlockEntity primary = group(1);
+		primary.toggleLock();
+		ItemStack incoming = tankWithFluid(new FluidStack(Fluids.WATER, 1000));
+
+		assertFalse(primary.canExtendWith(incoming));
+		assertTrue(primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).isEmpty());
+	}
+
+	@Test
+	void canExtendWithRejectsDifferentTagsWithoutMutatingEitherOwner() {
+		FluidStack remembered = distinctWater();
+		TankBlockEntity primary = emptyLockedOwnerRemembering(remembered);
+		ItemStack incoming = tankWithFluid(new FluidStack(Fluids.WATER, 1000));
+		ItemStack original = incoming.copy();
+		CompoundTag oldOwner = primary.getStorageWrapper().saveCanonicalData(new CompoundTag());
+
+		assertFalse(primary.canExtendWith(incoming));
+		assertEquals(oldOwner, primary.getStorageWrapper().saveCanonicalData(new CompoundTag()));
+		assertEquals(1, primary.getHeight());
+		assertTrue(ItemStack.isSameItemSameTags(original, incoming));
+	}
+
+	@Test
+	void canExtendWithAcceptsTheExactRememberedFluid() {
+		FluidStack remembered = distinctWater();
+		TankBlockEntity primary = emptyLockedOwnerRemembering(remembered);
+
+		assertTrue(primary.canExtendWith(tankWithFluid(remembered)));
+	}
+
+	@Test
+	void extendWithKeepsTheLowerOwnersMemoryWhenIncomingFluidMatches() {
+		FluidStack remembered = distinctWater();
+		TankBlockEntity primary = emptyLockedOwnerRemembering(remembered);
+
+		primary.extendWith(tankWithFluid(remembered));
+
+		assertEquals(2, primary.getHeight());
+		assertTrue(primary.isLocked());
+		assertTrue(remembered.isFluidStackIdentical(primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+		assertTrue(new FluidStack(remembered, 1)
+				.isFluidStackIdentical(primary.getStorageWrapper().getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).getRemembered()));
+	}
+
+	@Test
+	void fillAcceptsTheRememberedFluidAfterDrainingAnExtendedTank() {
+		FluidStack remembered = distinctWater();
+		TankBlockEntity primary = emptyLockedOwnerRemembering(remembered);
+		primary.extendWith(tankWithFluid(remembered));
+		IFluidHandler automation = primary.getStorageWrapper().getFluidAccess(primary::isLocked, false);
+		automation.drain(1000, IFluidHandler.FluidAction.EXECUTE);
+
+		assertEquals(1000, automation.fill(remembered, IFluidHandler.FluidAction.EXECUTE));
+	}
+
+	private static TankBlockEntity emptyLockedOwnerRemembering(FluidStack fluid) {
+		TankBlockEntity primary = group(1);
+		TankFluidHandler handler = primary.getStorageWrapper().getTankFluidHandler();
+		handler.fill(fluid, IFluidHandler.FluidAction.EXECUTE);
+		primary.toggleLock();
+		handler.drain(fluid.getAmount(), IFluidHandler.FluidAction.EXECUTE);
+		return primary;
+	}
+
+	private static FluidStack distinctWater() {
+		FluidStack fluid = new FluidStack(Fluids.WATER, 1000);
+		fluid.getOrCreateTag().putString("name", "Remembered water");
+		return fluid;
+	}
+
+	private static ItemStack tankWithFluid(FluidStack fluid) {
+		ItemStack stack = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+		new TankItemStorageWrapper(stack).getTankFluidHandler().fill(fluid, IFluidHandler.FluidAction.EXECUTE);
+		return stack;
+	}
+
 	private static TankBlockEntity group(int height) {
 		ServerLevel level = mock(ServerLevel.class);
 		when(level.hasChunkAt(any())).thenReturn(true);

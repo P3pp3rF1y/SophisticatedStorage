@@ -59,6 +59,7 @@ public final class MovingTankContents {
 		TankItemContents.height(result, height);
 		if (firstSegment != 0) {
 			TankItemContents.clearContents(result);
+			TankItemContents.clearFluidMemory(result);
 			LinkedStorageStackData.clear(result);
 			result.getOrCreateTag().putUUID(StorageWrapper.UUID_TAG, UUID.randomUUID());
 		}
@@ -91,5 +92,6 @@ public final class MovingTankContents {
 			TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(level, slice);
 		}
 		TankItemContents.clearContents(slice);
+		TankItemContents.clearFluidMemory(slice);
 	}
 }

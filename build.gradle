@@ -19,9 +19,12 @@ idea {
     }
 }
 
-if (findProject(':SophisticatedCore') != null) {
+def localCore = findProject(':SophisticatedCore')
+if (localCore != null) {
     evaluationDependsOn(':SophisticatedCore')
 }
+def localCoreAccessTransformer = localCore?.file('src/main/resources/META-INF/accesstransformer.cfg')
+def hasLocalCoreAccessTransformer = localCoreAccessTransformer?.isFile() == true
 
 def storageRunDataTaskNames = [':SophisticatedStorage:runData', 'SophisticatedStorage:runData']
 if (gradle.startParameter.taskNames.any { it in storageRunDataTaskNames }) {
@@ -126,6 +129,9 @@ minecraft {
     mappings channel: 'parchment', version: "$parchment_version"
     copyIdeResources = true
     accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+    if (hasLocalCoreAccessTransformer) {
+        accessTransformer(localCoreAccessTransformer)
+    }
     runs {
         configureEach {
             workingDirectory project.file("run/${it.name}")
@@ -232,6 +238,11 @@ dependencies {
 
 def runRecipeViewerRegressionTests = gradle.startParameter.taskNames.any { it == 'recipeViewerRegressionTest' || it == "${project.path}:recipeViewerRegressionTest" } || project.hasProperty('recipeViewerRegression')
 test {
+    if (hasLocalCoreAccessTransformer) {
+        // Prefer Storage's transformed Forge over the copy on a sibling project's runtime classpath.
+        classpath = files(configurations.compileClasspath.filter { it.name.startsWith("forge-${minecraft_version}-") }, classpath)
+    }
+    systemProperty 'sophisticatedstorage.test.localCoreAccessTransformer', hasLocalCoreAccessTransformer
     inputs.property('recipeViewerRegressionMode', runRecipeViewerRegressionTests)
     useJUnitPlatform {
         if (runRecipeViewerRegressionTests) {

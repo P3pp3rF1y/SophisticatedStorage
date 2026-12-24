@@ -15,6 +15,7 @@ import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -70,8 +71,9 @@ class TankRemovalTest {
 			assertFalse(TankItemContents.flag(drop, "packed", false));
 			assertEquals(3, TankItemContents.height(drop));
 			assertEquals(Component.literal("Preserved column"), drop.getHoverName());
-			assertTrue(TankItemContents.flag(drop, "locked", false));
+			assertFalse(TankItemContents.flag(drop, "locked", false));
 			TankItemStorageWrapper restored = new TankItemStorageWrapper(drop);
+			assertFalse(TankItemContents.read(drop).contains(StorageWrapper.SETTINGS_TAG));
 			assertEquals(fluid.getAmount(), restored.getTankFluidHandler().getFluidInTank(0).getAmount());
 			assertTrue(fluid.isFluidEqual(restored.getTankFluidHandler().getFluidInTank(0)));
 			assertEquals(storage.getCapacity(), restored.getCapacity());
@@ -111,6 +113,8 @@ class TankRemovalTest {
 			assertEquals(4, contents.getContainerInventory().getStackInSlot(0).getCount());
 			assertEquals(Component.literal("Automatically packed"), drop.getHoverName());
 			assertTrue(TankItemContents.flag(drop, "locked", false));
+			assertTrue(new FluidStack(fluid, 1)
+					.isFluidStackIdentical(contents.getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).getRemembered()));
 		}
 	}
 	@Test

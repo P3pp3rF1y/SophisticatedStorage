@@ -58,14 +58,18 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 	}
 	@Nullable
 	public static IFluidHandlerItem getCapability(ItemStack stack) {
+		if (TankItemContents.flag(stack, "packed", false)) {
+			return null;
+		}
 		return new ItemFluidHandler(stack, () -> {
 			if (stack.getCount() != 1) {
 				return null;
 			}
 			TankItemStorageWrapper wrapper = new TankItemStorageWrapper(stack);
-			return LinkedStorageStackData.getEndpoint(stack) != null && !wrapper.isLinkedStorage()
-					? null
-					: new ContentsFilteredFluidHandler(wrapper.getTankFluidHandler(), () -> TankItemContents.flag(stack, "locked", false));
+			if (LinkedStorageStackData.getEndpoint(stack) != null && !wrapper.isLinkedStorage()) {
+				return null;
+			}
+			return wrapper.getFluidAccess(() -> wrapper.isLinkedStorage() && TankItemContents.flag(stack, "locked", false), false);
 		});
 	}
 

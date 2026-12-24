@@ -19,12 +19,15 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraftforge.fluids.capability.IFluidHandlerItem;
 import net.minecraftforge.items.ItemHandlerHelper;
@@ -33,6 +36,7 @@ import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem.Mode;
 import net.p3pp3rf1y.sophisticatedstorage.network.ScrolledToolMessage;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -144,6 +148,62 @@ class TankItemModesTest {
 				new ContainerTransfer(Mode.DISPENSE_FLUID, water, differentWater, false));
 	}
 	private record ContainerTransfer(Mode mode, FluidStack held, FluidStack target, boolean success) {
+	}
+
+	@Test
+	void dispenseIntoAnUnconfiguredLockedTankTeachesExactFluidForAutomationAfterDrain() {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		BlockState state = ModBlocks.IRON_TANK.get().defaultBlockState();
+		TankBlockEntity target = new TankBlockEntity(POS, state);
+		when(fixture.level.getBlockEntity(POS)).thenReturn(target);
+		when(fixture.level.getBlockState(POS)).thenReturn(state);
+		when(fixture.level.hasChunkAt(POS)).thenReturn(true);
+		when(fixture.level.getLightEngine()).thenReturn(mock(LevelLightEngine.class));
+		target.setLevel(fixture.level);
+		target.onLoad();
+		target.toggleLock();
+		IFluidHandler automation = target.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElseThrow(AssertionError::new);
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		water.getOrCreateTag().putString("identity", "Portable tank transfer");
+		assertEquals(0, automation.fill(water, FluidAction.EXECUTE));
+		assertEquals(1000, TankItemStorageWrapper.getCapability(fixture.held.get()).fill(water, FluidAction.EXECUTE));
+
+		assertEquals(InteractionResult.SUCCESS, fixture.use());
+
+		assertTrue(contents(fixture).isEmpty());
+		assertTrue(water.isFluidStackIdentical(automation.getFluidInTank(0)));
+		FluidMemorySettingsCategory memory = target.getStorageWrapper().getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class);
+		assertTrue(new FluidStack(water, 1).isFluidStackIdentical(memory.getRemembered()));
+		assertTrue(water.isFluidStackIdentical(automation.drain(1000, FluidAction.EXECUTE)));
+		assertEquals(0, automation.fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE));
+		assertTrue(automation.getFluidInTank(0).isEmpty());
+		assertEquals(1000, automation.fill(water, FluidAction.EXECUTE));
+		assertTrue(water.isFluidStackIdentical(automation.getFluidInTank(0)));
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Mode.class, names = {"COLLECT_FLUID", "DISPENSE_FLUID"})
+	void packedTankKeepsSavedFluidModeButOnlyAllowsPlacement(Mode savedMode) {
+		Fixture fixture = fixture(savedMode);
+		ItemStack held = fixture.held.get();
+		String saved = TankItemContents.mode(held);
+		TankItemStorageWrapper.getCapability(held).fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE);
+		TankItemContents.setFlag(held, "packed", true);
+		when(fixture.level.getBlockState(POS)).thenReturn(Blocks.WATER.defaultBlockState());
+		CompoundTag before = held.getOrCreateTag().copy();
+
+		TankBlockItem.cycleMode(held, true);
+		InteractionResult result = fixture.use();
+
+		assertEquals(InteractionResult.PASS, result);
+		assertEquals(saved, TankItemContents.mode(held));
+		assertEquals(Mode.PLACE_TANK, TankBlockItem.getMode(held));
+		assertNull(TankItemStorageWrapper.getCapability(held));
+		assertFalse(fixture.item.initCapabilities(held, null).getCapability(ForgeCapabilities.FLUID_HANDLER_ITEM).isPresent());
+		assertSame(held, fixture.held.get());
+		assertEquals(before, held.getTag());
+		verify(fixture.level, never()).setBlock(any(), any(), anyInt());
+		verify(fixture.level, never()).clip(any(ClipContext.class));
 	}
 	@ParameterizedTest
 	@CsvSource({"15500, false", "15000, true"})
@@ -324,9 +384,10 @@ class TankItemModesTest {
 		return TankItemStorageWrapper.getCapability(fixture.held.get()).getFluidInTank(0);
 	}
 	private static TankFluidHandler handler(int capacity) {
-		return new TankFluidHandler(() -> capacity, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
-		}, () -> {
-		});
+		return new TankFluidHandler(() -> capacity, () -> capacity, () -> ItemStack.EMPTY, () -> false, TankFluidHandlerTest.memory(), (fluid, type) -> false,
+				() -> {
+				}, () -> {
+				});
 	}
 	private Fixture fixture(Mode mode) {
 		ServerLevel level = mock(ServerLevel.class);

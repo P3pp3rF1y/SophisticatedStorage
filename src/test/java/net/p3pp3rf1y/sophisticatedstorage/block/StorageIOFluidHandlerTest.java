@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
@@ -369,6 +370,7 @@ class StorageIOFluidHandlerTest {
 
 	private static Fixture fixture() {
 		ServerLevel level = mock(ServerLevel.class);
+		when(level.getLightEngine()).thenReturn(mock(LevelLightEngine.class));
 		ServerChunkCache chunks = mock(ServerChunkCache.class);
 		LevelChunk chunk = mock(LevelChunk.class);
 		AtomicBoolean loaded = new AtomicBoolean(true);
@@ -379,6 +381,8 @@ class StorageIOFluidHandlerTest {
 		when(chunk.getBlockEntity(any(), eq(LevelChunk.EntityCreationType.IMMEDIATE))).thenAnswer(invocation -> blocks.get(invocation.getArgument(0)));
 		TankBlockEntity tank = new TankBlockEntity(new BlockPos(4, 70, 4), ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
+		clearInvocations(level);
 		List<IControllableStorage> members = new ArrayList<>(List.of(tank));
 		Fixture fixture = new Fixture(level, loaded, blocks, members, tank, null);
 		ControllerBlockEntity controller = fixture.controller(new BlockPos(0, 70, 0));

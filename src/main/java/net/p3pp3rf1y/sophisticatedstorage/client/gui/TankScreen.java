@@ -42,7 +42,7 @@ public class TankScreen<T extends StorageContainerMenuBase<?> & ITankMenu> exten
 		int capacity = menu.getCapacity();
 		int x = leftPos + SLOTS_X_OFFSET;
 		int y = topPos + SLOTS_Y_OFFSET;
-		TankInventoryControl.renderTank(graphics, x, y, GAUGE_HEIGHT, fluid, capacity);
+		TankInventoryControl.renderTank(graphics, x, y, GAUGE_HEIGHT, fluid, capacity, menu.getRememberedFluid());
 		graphics.drawString(font, fluid.isEmpty() ? Component.translatable(StorageTranslationHelper.INSTANCE.translGui("tank.empty")) : fluid.getDisplayName(),
 				x + 24, y + 2, 0x404040, false);
 		graphics.drawString(font,
@@ -82,6 +82,10 @@ public class TankScreen<T extends StorageContainerMenuBase<?> & ITankMenu> exten
 				tooltip.add(fluid.getDisplayName());
 			}
 			tooltip.add(FluidTooltipHelper.getContentsTooltip(fluid, menu.getCapacity()));
+			FluidStack remembered = menu.getRememberedFluid();
+			if (!remembered.isEmpty()) {
+				tooltip.add(Component.translatable(StorageTranslationHelper.INSTANCE.translGui("tank.memorized"), remembered.getDisplayName()));
+			}
 			graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
 		}
 	}
