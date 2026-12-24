@@ -57,7 +57,7 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	private UpgradeHandler upgradeHandler = null;
 	private boolean upgradeHandlerInitializing = false;
 	private ContainerContents contents = new ContainerContents();
-	private final SettingsHandler settingsHandler;
+	protected final StorageSettingsHandler settingsHandler;
 	private final RenderDataHandler renderDataHandler;
 	private boolean renderDataValidationPending = true;
 
@@ -126,7 +126,6 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	protected boolean canDeselectDisplayItems() {
 		return true;
 	}
-
 	@Override
 	public Set<StorageContentsType> getSupportedContents() {
 		return Set.of(StorageContentsType.ITEM);
@@ -278,7 +277,10 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	public void deserialize(ValueInput in) {
 		loadContents(in);
 		loadData(in);
+		finishWrapperLoad();
+	}
 
+	void finishWrapperLoad() {
 		if (inventoryHandler != null) {
 			initInventoryHandler();
 		}
@@ -289,6 +291,14 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 				&& getRenderDataHandler().getUpgradeItems().size() != getUpgradeHandler().size()) {
 			getUpgradeHandler().setRenderUpgradeItems();
 		}
+	}
+
+	void installTankWrapperData(ValueInput in) {
+		readContainerContents(in).ifPresent(this::installContents);
+		contentsUuid = in.read(UUID, UUIDUtil.CODEC).orElse(null);
+		sortBy = in.read(SORT_BY, SortBy.CODEC).orElse(SortBy.NAME);
+		columnsTaken = in.getIntOr("columnsTaken", 0);
+		readSlotNumbers(in);
 	}
 
 	public void loadClientData(ValueInput in) {
@@ -331,11 +341,15 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	}
 
 	protected void loadSlotNumbers(ValueInput in) {
-		numberOfInventorySlots = in.getIntOr(NUMBER_OF_INVENTORY_SLOTS, 0);
-		numberOfUpgradeSlots = in.getIntOr(NUMBER_OF_UPGRADE_SLOTS, -1);
+		readSlotNumbers(in);
 		if (promoteSlotNumbersToDefaults()) {
 			save();
 		}
+	}
+
+	private void readSlotNumbers(ValueInput in) {
+		numberOfInventorySlots = in.getIntOr(NUMBER_OF_INVENTORY_SLOTS, 0);
+		numberOfUpgradeSlots = in.getIntOr(NUMBER_OF_UPGRADE_SLOTS, -1);
 	}
 
 	protected boolean promoteSlotNumbersToDefaults() {
@@ -446,11 +460,15 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	}
 
 	protected void loadCanonicalData(ContainerContents contents, int inventorySlots, int upgradeSlots, int columnsTaken) {
-		this.contents = contents;
 		contentsUuid = null;
 		numberOfInventorySlots = inventorySlots;
 		numberOfUpgradeSlots = upgradeSlots;
 		this.columnsTaken = columnsTaken;
+		installContents(contents);
+	}
+
+	protected void installContents(ContainerContents contents) {
+		this.contents = contents;
 		inventoryHandler = null;
 		upgradeHandler = null;
 		inventoryIOHandler = null;
@@ -562,8 +580,12 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 			linkedStorage.setSortBy(sortBy);
 			return;
 		}
-		this.sortBy = sortBy;
+		installSortBy(sortBy);
 		save();
+	}
+
+	protected void installSortBy(SortBy sortBy) {
+		this.sortBy = sortBy;
 	}
 
 	@Override
@@ -687,10 +709,20 @@ public abstract class StorageWrapper implements IStorageWrapper, ValueIOSerializ
 	}
 
 	void setLinkedStorage(@Nullable IStorageWrapper linkedStorage) {
+		if (installLinkedStorage(linkedStorage)) {
+			publishLinkedStorage();
+		}
+	}
+
+	boolean installLinkedStorage(@Nullable IStorageWrapper linkedStorage) {
 		if (this.linkedStorage == linkedStorage) {
-			return;
+			return false;
 		}
 		this.linkedStorage = linkedStorage;
+		return true;
+	}
+
+	void publishLinkedStorage() {
 		updateLinkedHandlers();
 		refreshInventoryForInputOutput();
 	}

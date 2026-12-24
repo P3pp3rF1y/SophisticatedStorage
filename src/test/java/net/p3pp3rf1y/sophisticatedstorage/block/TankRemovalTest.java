@@ -86,7 +86,8 @@ class TankRemovalTest {
 			assertEquals(4, drop.get(ModDataComponents.TANK_CONTAINERS).getTemplateInSlot(0).orElseThrow().create().getCount());
 			assertEquals(3, drop.get(ModDataComponents.TANK_HEIGHT));
 			assertEquals(Component.literal("Preserved column"), drop.get(DataComponents.CUSTOM_NAME));
-			assertTrue(drop.get(ModDataComponents.LOCKED));
+			assertFalse(drop.has(ModDataComponents.LOCKED));
+			assertFalse(drop.has(ModDataComponents.TANK_FLUID_MEMORY));
 			TankItemStorageWrapper restored = new TankItemStorageWrapper(drop);
 			assertEquals(fluid.getAmount(), restored.getTankFluidHandler().getFluidInTank(0).getAmount());
 			assertTrue(FluidStack.isSameFluidSameComponents(fluid, restored.getTankFluidHandler().getFluidInTank(0)));
@@ -128,6 +129,7 @@ class TankRemovalTest {
 			assertEquals(4, contents.getContainerInventory().getAmountAsLong(0));
 			assertEquals(Component.literal("Automatically packed"), drop.get(DataComponents.CUSTOM_NAME));
 			assertTrue(drop.get(ModDataComponents.LOCKED));
+			assertTrue(FluidStack.isSameFluidSameComponents(fluid, drop.get(ModDataComponents.TANK_FLUID_MEMORY).copy()));
 		}
 	}
 

@@ -192,6 +192,9 @@ class TankTierVisibilityTest {
 		assertEquals(10000, restored.primary().getStorageWrapper().getTankFluidHandler().getFluidInTank(0).getAmount());
 		assertFalse(restored.primary().isPacked());
 		for (int index = 0; index < 3; index++) {
+			restored.members.get(BlockPos.ZERO.above(index)).onLoad();
+		}
+		for (int index = 0; index < 3; index++) {
 			TankBlockEntity segment = restored.members.get(BlockPos.ZERO.above(index));
 			assertFalse(segment.getBlockState().getValue(TankBlock.PACKED));
 			assertNotNull(segment.getExternalFluidHandler(Direction.NORTH));

@@ -13,6 +13,7 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -175,7 +176,7 @@ class ControllerFluidHandlerTest {
 
 	@Test
 	void insertRestrictedPublicIndexedOperationsIgnorePumpRateButExplicitFalsePreservesIt() {
-		TankFluidHandler limited = new TankFluidHandler(() -> 2000, () -> 1000, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
+		TankFluidHandler limited = new TankFluidHandler(() -> 2000, () -> 1000, () -> ItemStack.EMPTY, () -> false, memory(), (fluid, type) -> false, fluid -> {
 		}, () -> {
 		});
 		IStorageFluidHandler input = new RestrictedFluidHandler(limited, true, false);
@@ -201,8 +202,13 @@ class ControllerFluidHandlerTest {
 	}
 
 	private static TankFluidHandler tank() {
-		return new TankFluidHandler(() -> 1000, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
+		return new TankFluidHandler(() -> 1000, () -> 1000, () -> ItemStack.EMPTY, () -> false, memory(), (fluid, type) -> false, fluid -> {
 		}, () -> {
+		});
+	}
+
+	private static FluidMemorySettingsCategory memory() {
+		return new FluidMemorySettingsCategory(new FluidMemorySettingsCategory.Data(), () -> {
 		});
 	}
 }
