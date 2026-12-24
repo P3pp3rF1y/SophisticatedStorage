@@ -27,6 +27,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
@@ -64,9 +65,12 @@ public class TankBlockItem extends BlockItem {
 		stack.set(ModCoreDataComponents.NUMBER_OF_UPGRADE_SLOTS, slots);
 	}
 	public static Mode getMode(ItemStack stack) {
-		return stack.getOrDefault(ModDataComponents.TANK_ITEM_MODE, Mode.PLACE_TANK);
+		return stack.getOrDefault(ModDataComponents.PACKED, false) ? Mode.PLACE_TANK : stack.getOrDefault(ModDataComponents.TANK_ITEM_MODE, Mode.PLACE_TANK);
 	}
 	public static void cycleMode(ItemStack stack, boolean next) {
+		if (stack.getOrDefault(ModDataComponents.PACKED, false)) {
+			return;
+		}
 		Mode[] modes = Mode.values();
 		stack.set(ModDataComponents.TANK_ITEM_MODE, modes[Math.floorMod(getMode(stack).ordinal() + (next ? 1 : -1), modes.length)]);
 	}
@@ -138,8 +142,8 @@ public class TankBlockItem extends BlockItem {
 	}
 	private boolean transferFluid(Level level, Player player, InteractionHand hand, BlockHitResult hit, ResourceHandler<FluidResource> handler, Mode mode) {
 		BlockPos pos = hit.getBlockPos();
-		ResourceHandler<FluidResource> target = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Fluid.BLOCK, pos, hit.getDirection());
 		if (mode == Mode.COLLECT_FLUID) {
+			ResourceHandler<FluidResource> target = level.getCapability(Capabilities.Fluid.BLOCK, pos, hit.getDirection());
 			FluidResource contents = handler.getResource(0);
 			if (target != null) {
 				ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(target, handler, resource -> contents.isEmpty() || contents.equals(resource),
@@ -151,6 +155,8 @@ public class TankBlockItem extends BlockItem {
 			}
 			return !FluidUtil.tryPickupFluid(handler, player, level, pos, hit.getDirection()).isEmpty();
 		}
+		ResourceHandler<FluidResource> target = WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).flatMap(tank -> tank.getLiveFluidAccess(true))
+				.<ResourceHandler<FluidResource>>map(access -> access).orElseGet(() -> level.getCapability(Capabilities.Fluid.BLOCK, pos, hit.getDirection()));
 		if (target != null) {
 			ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(handler, target, resource -> true, FluidType.BUCKET_VOLUME, null);
 			if (moved != null) {
@@ -238,8 +244,7 @@ public class TankBlockItem extends BlockItem {
 		if (!level.isClientSide()) {
 			TankBlockEntity primary = below == null ? WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).orElseThrow() : below;
 			if (below == null) {
-				primary.configureGroup(height);
-				primary.restoreStack(context.getItemInHand());
+				primary.restorePlacedStack(context.getItemInHand());
 			} else {
 				primary.extendWith(context.getItemInHand());
 			}
