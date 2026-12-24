@@ -23,14 +23,17 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
 import net.p3pp3rf1y.sophisticatedcore.util.ValueIOHelper;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageTranslationHelper;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
+import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageTierUpgradeItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -93,8 +96,120 @@ class TankMergeTest {
 			assertTrue(primary.getStorageWrapper().getUpgradeHandler().getStackInSlot(2).is(ModItems.PUMP_UPGRADE));
 			assertEquals(id, primary.getStorageWrapper().getContentsUuid());
 			assertTrue(primary.isLocked());
+			assertTrue(primary.getStorageWrapper().getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).getRemembered()
+					.isSameFluidSameComponents(water));
 			assertTrue(ItemStack.isSameItemSameComponents(originalPayload, placed));
 		}
+	}
+
+	@Test
+	void extendWithKeepsTheLowerOwnersMemoryWhenIncomingFluidMatches() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack water = rememberedWater();
+			TankBlockEntity primary = emptyLockedOwnerRemembering(water);
+			ItemStack matching = matchingTank(water);
+
+			primary.extendWith(matching);
+
+			assertEquals(2, primary.getHeight());
+			assertTrue(FluidStack.matches(water, primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+			assertPortableMemory(primary, water);
+		}
+	}
+
+	@Test
+	void fillAcceptsTheRememberedFluidAfterDrainingAnExtendedTank() {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack water = rememberedWater();
+			TankBlockEntity primary = emptyLockedOwnerRemembering(water);
+			primary.extendWith(matchingTank(water));
+			IStorageFluidHandler handler = primary.getStorageWrapper().getFluidAccess(primary::isLocked, false);
+			FluidResource resource = FluidResource.of(water);
+			try (Transaction tx = Transaction.openRoot()) {
+				assertEquals(water.getAmount(), handler.extract(0, resource, water.getAmount(), tx, true));
+				tx.commit();
+			}
+			assertTrue(handler.getResource(0).isEmpty());
+			assertPortableMemory(primary, water);
+
+			int filled;
+			try (Transaction tx = Transaction.openRoot()) {
+				filled = handler.insert(0, resource, water.getAmount(), tx, true);
+				tx.commit();
+			}
+
+			assertEquals(water.getAmount(), filled);
+			assertEquals(resource, handler.getResource(0));
+			assertEquals(water.getAmount(), handler.getAmountAsLong(0));
+			assertPortableMemory(primary, water);
+		}
+	}
+
+	private static TankBlockEntity emptyLockedOwnerRemembering(FluidStack fluid) {
+		TankBlockEntity primary = group(1);
+		TankFluidHandler handler = primary.getStorageWrapper().getTankFluidHandler();
+		fill(handler, fluid);
+		primary.toggleLock();
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(fluid.getAmount(), handler.extract(0, FluidResource.of(fluid), fluid.getAmount(), tx));
+			tx.commit();
+		}
+		assertTrue(handler.getFluidInTank(0).isEmpty());
+		assertPortableMemory(primary, fluid);
+		return primary;
+	}
+
+	private static FluidStack rememberedWater() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		water.set(DataComponents.CUSTOM_NAME, Component.literal("Remembered fluid"));
+		return water;
+	}
+
+	private static ItemStack matchingTank(FluidStack water) {
+		ItemStack matching = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+		matching.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(water));
+		return matching;
+	}
+
+	private static void assertPortableMemory(TankBlockEntity primary, FluidStack fluid) {
+		ItemStack snapshot = MovingTankContents.snapshot(primary);
+		assertTrue(snapshot.getOrDefault(ModDataComponents.LOCKED, false));
+		assertEquals(SimpleFluidContent.copyOf(fluid.copyWithAmount(1)), snapshot.get(ModDataComponents.TANK_FLUID_MEMORY));
+	}
+
+	@ParameterizedTest
+	@EnumSource(LockedMergeCase.class)
+	void canExtendWithUsesTheEmptyLowerOwnersExactMemoryWithoutChangingEitherOwner(LockedMergeCase mergeCase) {
+		try (MockedStatic<RegistryHelper> registry = registry()) {
+			FluidStack remembered = new FluidStack(Fluids.WATER, 1000);
+			remembered.set(DataComponents.CUSTOM_NAME, Component.literal("Remembered fluid"));
+			TankBlockEntity primary = group(1);
+			if (mergeCase != LockedMergeCase.UNCONFIGURED) {
+				fill(primary.getStorageWrapper().getTankFluidHandler(), remembered);
+			}
+			primary.toggleLock();
+			if (mergeCase != LockedMergeCase.UNCONFIGURED) {
+				try (Transaction tx = Transaction.openRoot()) {
+					assertEquals(1000, primary.getStorageWrapper().getTankFluidHandler().extract(0, FluidResource.of(remembered), 1000, tx));
+					tx.commit();
+				}
+			}
+			ItemStack incoming = new ItemStack(ModBlocks.GOLD_TANK_ITEM.get());
+			FluidStack incomingFluid = mergeCase == LockedMergeCase.EXACT ? remembered : new FluidStack(Fluids.WATER, 1000);
+			incoming.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(incomingFluid));
+			ItemStack original = incoming.copy();
+
+			assertEquals(mergeCase == LockedMergeCase.EXACT, primary.canExtendWith(incoming));
+			assertEquals(1, primary.getHeight());
+			assertTrue(primary.isLocked());
+			assertTrue(primary.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).isEmpty());
+			assertTrue(ItemStack.isSameItemSameComponents(original, incoming));
+			assertFalse(incoming.has(ModDataComponents.TANK_FLUID_MEMORY));
+		}
+	}
+
+	private enum LockedMergeCase {
+		UNCONFIGURED, DIFFERENT_COMPONENTS, EXACT
 	}
 
 	@ParameterizedTest

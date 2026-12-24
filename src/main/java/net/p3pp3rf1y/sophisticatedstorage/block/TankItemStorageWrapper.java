@@ -39,7 +39,7 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 		super(() -> {
 		}, () -> {
 		}, () -> ((TankBlock) ((TankBlockItem) stack.getItem()).getBlock()).getTier(), () -> stack.getOrDefault(ModDataComponents.TANK_HEIGHT, 1),
-				() -> RegistryHelper.getRegistryAccess().orElseThrow(), () -> stack.getOrDefault(ModDataComponents.LOCKED, false));
+				() -> stack.getOrDefault(ModDataComponents.LOCKED, false));
 		this.stack = stack;
 		LinkedStorageEndpointData endpoint = stack.get(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
 		if (endpoint == null) {
@@ -65,21 +65,34 @@ public class TankItemStorageWrapper extends TankStorageWrapper {
 
 	@Nullable
 	public static ResourceHandler<FluidResource> getCapability(ItemStack stack) {
-		if (RegistryHelper.getRegistryAccess().isEmpty()) {
+		if (stack.getOrDefault(ModDataComponents.PACKED, false) || RegistryHelper.getRegistryAccess().isEmpty()) {
 			return null;
 		}
-		return new ItemFluidHandler(stack, () -> {
-			if (stack.getCount() != 1) {
-				return null;
+		return new ItemFluidHandler(new Supplier<>() {
+			private ItemStack localSnapshot = ItemStack.EMPTY;
+			@Nullable
+			private ResourceHandler<FluidResource> localAccess;
+
+			@Override
+			public ResourceHandler<FluidResource> get() {
+				if (stack.getCount() != 1) {
+					return null;
+				}
+				if (!stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT)) {
+					if (localAccess == null || !ItemStack.isSameItemSameComponents(localSnapshot, stack)) {
+						localSnapshot = stack.copy();
+						localAccess = new TankItemStorageWrapper(stack).getFluidAccess(() -> false, false);
+					}
+					return localAccess;
+				}
+				localAccess = null;
+				TankItemStorageWrapper wrapper = new TankItemStorageWrapper(stack);
+				return wrapper.getLinkedStorage().isEmpty() ? null : wrapper.getFluidAccess(() -> stack.getOrDefault(ModDataComponents.LOCKED, false), false);
 			}
-			TankItemStorageWrapper wrapper = new TankItemStorageWrapper(stack);
-			return stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) && wrapper.getLinkedStorage().isEmpty()
-					? null
-					: new ContentsFilteredFluidHandler(wrapper.getTankFluidHandler(), () -> stack.getOrDefault(ModDataComponents.LOCKED, false));
 		});
 	}
 
-	private record ItemFluidHandler(ItemStack stack, Supplier<ResourceHandler<FluidResource>> delegateSupplier) implements ResourceHandler<FluidResource> {
+	private record ItemFluidHandler(Supplier<ResourceHandler<FluidResource>> delegateSupplier) implements ResourceHandler<FluidResource> {
 		@Override
 		public int size() {
 			ResourceHandler<FluidResource> delegate = delegateSupplier.get();

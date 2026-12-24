@@ -57,7 +57,7 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 	private UpgradeHandler upgradeHandler = null;
 	private boolean upgradeHandlerInitializing = false;
 	private ContainerContents contents = new ContainerContents();
-	private final SettingsHandler settingsHandler;
+	protected final StorageSettingsHandler settingsHandler;
 	private final RenderDataHandler renderDataHandler;
 	private boolean renderDataValidationPending = true;
 
@@ -268,7 +268,10 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 	public void deserialize(ValueInput in) {
 		loadContents(in);
 		loadData(in);
+		finishWrapperLoad();
+	}
 
+	void finishWrapperLoad() {
 		if (inventoryHandler != null) {
 			initInventoryHandler();
 		}
@@ -279,6 +282,14 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 				&& getRenderDataHandler().getUpgradeItems().size() != getUpgradeHandler().size()) {
 			getUpgradeHandler().setRenderUpgradeItems();
 		}
+	}
+
+	void installTankWrapperData(ValueInput in) {
+		readContainerContents(in).ifPresent(this::installContents);
+		contentsUuid = in.read(UUID, UUIDUtil.CODEC).orElse(null);
+		sortBy = in.read(SORT_BY, SortBy.CODEC).orElse(SortBy.NAME);
+		columnsTaken = in.getIntOr("columnsTaken", 0);
+		readSlotNumbers(in);
 	}
 
 	public void loadClientData(ValueInput in) {
@@ -321,11 +332,15 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 	}
 
 	protected void loadSlotNumbers(ValueInput in) {
-		numberOfInventorySlots = in.getIntOr(NUMBER_OF_INVENTORY_SLOTS, 0);
-		numberOfUpgradeSlots = in.getIntOr(NUMBER_OF_UPGRADE_SLOTS, -1);
+		readSlotNumbers(in);
 		if (promoteSlotNumbersToDefaults()) {
 			save();
 		}
+	}
+
+	private void readSlotNumbers(ValueInput in) {
+		numberOfInventorySlots = in.getIntOr(NUMBER_OF_INVENTORY_SLOTS, 0);
+		numberOfUpgradeSlots = in.getIntOr(NUMBER_OF_UPGRADE_SLOTS, -1);
 	}
 
 	protected boolean promoteSlotNumbersToDefaults() {
@@ -420,6 +435,13 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 	public void replaceContents(ContainerContents contents) {
 		this.contents = contents;
 		onContentsUpdated();
+	}
+
+	protected void installContents(ContainerContents contents) {
+		this.contents = contents;
+		inventoryHandler = null;
+		upgradeHandler = null;
+		settingsHandler.reloadFrom(contents.settings());
 	}
 
 	public ContainerContents copyContentsForLinkedStorage() {
@@ -527,8 +549,12 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 			linkedStorage.setSortBy(sortBy);
 			return;
 		}
-		this.sortBy = sortBy;
+		installSortBy(sortBy);
 		save();
+	}
+
+	protected void installSortBy(SortBy sortBy) {
+		this.sortBy = sortBy;
 	}
 
 	@Override
@@ -649,10 +675,20 @@ abstract class StorageWrapperBase implements IStorageWrapper, ValueIOSerializabl
 	}
 
 	void setLinkedStorage(@Nullable IStorageWrapper linkedStorage) {
+		if (installLinkedStorage(linkedStorage)) {
+			publishLinkedStorage();
+		}
+	}
+
+	boolean installLinkedStorage(@Nullable IStorageWrapper linkedStorage) {
 		if (this.linkedStorage == linkedStorage) {
-			return;
+			return false;
 		}
 		this.linkedStorage = linkedStorage;
+		return true;
+	}
+
+	void publishLinkedStorage() {
 		updateLinkedHandlers();
 		refreshInventoryForInputOutput();
 	}

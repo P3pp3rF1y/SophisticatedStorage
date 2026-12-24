@@ -28,6 +28,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
@@ -525,18 +526,17 @@ class TankStorageWrapperTest {
 	}
 
 	@Test
-	void fillRetainedItemCapabilityRejectsNewlyLockedEmptyStorage() {
+	void fillRetainedItemCapabilityIgnoresLegacyLockOnAnUnpackedItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		ResourceHandler<FluidResource> capability = TankItemStorageWrapper.getCapability(stack);
 		FluidResource water = FluidResource.of(Fluids.WATER);
 		stack.set(ModDataComponents.LOCKED, true);
-		ItemStack original = stack.copy();
-
 		int filled = insert(capability, water, 1000, false, true);
 
-		assertEquals(0, filled);
-		assertEquals(FluidResource.EMPTY, capability.getResource(0));
-		assertTrue(ItemStack.isSameItemSameComponents(original, stack));
+		assertEquals(1000, filled);
+		assertEquals(water, capability.getResource(0));
+		assertTrue(stack.getOrDefault(ModDataComponents.LOCKED, false));
+		assertFalse(stack.has(ModDataComponents.TANK_FLUID_MEMORY));
 	}
 
 	@Test
@@ -569,7 +569,7 @@ class TankStorageWrapperTest {
 	}
 
 	@Test
-	void isFluidValidRetainedItemCapabilityRejectsWaterWhenLockedAndEmpty() {
+	void isFluidValidRetainedItemCapabilityAcceptsWaterOnAnUnpackedEmptyItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		ResourceHandler<FluidResource> capability = TankItemStorageWrapper.getCapability(stack);
 		stack.set(ModDataComponents.LOCKED, true);
@@ -577,11 +577,11 @@ class TankStorageWrapperTest {
 
 		boolean valid = capability.isValid(0, water);
 
-		assertFalse(valid);
+		assertTrue(valid);
 	}
 
 	@Test
-	void isFluidValidRetainedItemCapabilityRejectsLavaWhenLockedAndEmpty() {
+	void isFluidValidRetainedItemCapabilityAcceptsLavaOnAnUnpackedEmptyItem() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		ResourceHandler<FluidResource> capability = TankItemStorageWrapper.getCapability(stack);
 		stack.set(ModDataComponents.LOCKED, true);
@@ -589,7 +589,7 @@ class TankStorageWrapperTest {
 
 		boolean valid = capability.isValid(0, lava);
 
-		assertFalse(valid);
+		assertTrue(valid);
 	}
 
 	@Test
@@ -710,20 +710,40 @@ class TankStorageWrapperTest {
 	}
 
 	@Test
-	void fillRetainedItemCapabilityRejectsLockedStorageAfterDraining() {
+	void fillRetainedItemCapabilityAcceptsAnUnpackedItemAfterDraining() {
 		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
 		ResourceHandler<FluidResource> capability = TankItemStorageWrapper.getCapability(stack);
 		FluidResource water = FluidResource.of(Fluids.WATER);
 		insert(capability, water, 1000, false, true);
 		stack.set(ModDataComponents.LOCKED, true);
 		extract(capability, water, 1000, false, true);
-		ItemStack empty = stack.copy();
-
 		int filled = insert(capability, water, 1000, false, true);
 
-		assertEquals(0, filled);
-		assertEquals(FluidResource.EMPTY, capability.getResource(0));
-		assertTrue(ItemStack.isSameItemSameComponents(empty, stack));
+		assertEquals(1000, filled);
+		assertEquals(water, capability.getResource(0));
+		assertTrue(stack.getOrDefault(ModDataComponents.LOCKED, false));
+		assertFalse(stack.has(ModDataComponents.TANK_FLUID_MEMORY));
+	}
+
+	@Test
+	void retainedItemCapabilityUsesOneJournalForRepeatedOperationsAndReads() {
+		ItemStack stack = new ItemStack(ModBlocks.TANK_ITEM.get());
+		ResourceHandler<FluidResource> capability = TankItemStorageWrapper.getCapability(stack);
+		FluidResource water = FluidResource.of(Fluids.WATER);
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(500, capability.insert(0, water, 500, tx));
+			assertEquals(500, capability.insert(0, water, 500, tx));
+			assertEquals(1000, capability.getAmountAsLong(0));
+			assertFalse(stack.has(ModCoreDataComponents.FLUID_CONTENTS));
+		}
+		assertEquals(0, capability.getAmountAsLong(0));
+		assertFalse(stack.has(ModCoreDataComponents.FLUID_CONTENTS));
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(500, capability.insert(0, water, 500, tx));
+			assertEquals(500, capability.insert(0, water, 500, tx));
+			tx.commit();
+		}
+		assertEquals(1000, stack.getOrDefault(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.EMPTY).getAmount());
 	}
 
 	@Test
@@ -795,10 +815,16 @@ class TankStorageWrapperTest {
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
 		fill(tank.getStorageWrapper().getTankFluidHandler(), new FluidStack(Fluids.WATER, 6000), true, true);
+		assertNull(tank.getExternalFluidHandler(null));
+		tank.onLoad();
 		IStorageFluidHandler capability = tank.getExternalFluidHandler(null);
 		assertNotNull(capability);
 		assertEquals(6000, capability.getAmountAsLong(0));
 		assertEquals(16000, capability.getCapacityAsLong(0, FluidResource.of(Fluids.WATER)));
+		tank.setLevel(level);
+		assertEquals(6000, capability.getAmountAsLong(0));
+		tank.onChunkUnloaded();
+		assertEquals(0, capability.size());
 	}
 
 	@Test
@@ -807,6 +833,7 @@ class TankStorageWrapperTest {
 		when(level.registryAccess()).thenReturn(registries());
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		IStorageFluidHandler retained = tank.getExternalFluidHandler(null);
 		assertNotNull(retained);
 		assertEquals(1000, insert(retained, FluidResource.of(Fluids.WATER), 1000, false, true));
@@ -866,6 +893,7 @@ class TankStorageWrapperTest {
 		when(level.registryAccess()).thenReturn(registries());
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		StorageBlockEntity ordinary = mock(StorageBlockEntity.class);
 		List<IControllableStorage> members = new ArrayList<>(List.of(ordinary, tank));
 		ControllerBlockEntity controller = new ControllerBlockEntity(BlockPos.ZERO.west(), ModBlocks.CONTROLLER.get().defaultBlockState()) {
@@ -890,6 +918,7 @@ class TankStorageWrapperTest {
 		when(level.registryAccess()).thenReturn(registries());
 		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.IRON_TANK.get().defaultBlockState());
 		tank.setLevel(level);
+		tank.onLoad();
 		fill(tank.getStorageWrapper().getTankFluidHandler(), new FluidStack(Fluids.WATER, 1000), true, true);
 		List<IControllableStorage> members = new ArrayList<>(List.of(tank));
 		ControllerBlockEntity controller = new ControllerBlockEntity(BlockPos.ZERO.west(), ModBlocks.CONTROLLER.get().defaultBlockState()) {
@@ -1214,7 +1243,7 @@ class TankStorageWrapperTest {
 	private static TankStorageWrapper wrapper(TankTier tier, int height, AtomicBoolean locked) {
 		return new TankStorageWrapper(() -> {
 		}, () -> {
-		}, () -> tier, () -> height, TankStorageWrapperTest::registries, locked::get) {
+		}, () -> tier, () -> height, locked::get) {
 			@Override
 			protected void onUpgradeRefresh() {
 			}

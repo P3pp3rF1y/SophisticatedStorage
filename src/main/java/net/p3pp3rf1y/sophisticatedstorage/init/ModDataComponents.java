@@ -13,8 +13,10 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.state.properties.WoodType;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.FilterAttributes;
 import net.p3pp3rf1y.sophisticatedcore.util.CodecHelper;
 import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
@@ -24,6 +26,7 @@ import net.p3pp3rf1y.sophisticatedstorage.item.BarrelBlockItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.PaintbrushItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.StorageToolItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import net.p3pp3rf1y.sophisticatedstorage.util.StreamCodecs;
 
 import java.util.HashSet;
@@ -50,6 +53,9 @@ public class ModDataComponents {
 	public static final Supplier<DataComponentType<ItemContainerContents>> TANK_CONTAINERS = DATA_COMPONENT_TYPES.register("tank_containers",
 			() -> new DataComponentType.Builder<ItemContainerContents>().persistent(CodecHelper.LENIENT_ITEM_CONTAINER_CONTENTS_CODEC)
 					.networkSynchronized(ItemContainerContents.STREAM_CODEC).cacheEncoding().build());
+	public static final Supplier<DataComponentType<SimpleFluidContent>> TANK_FLUID_MEMORY = DATA_COMPONENT_TYPES.register("tank_fluid_memory",
+			() -> new DataComponentType.Builder<SimpleFluidContent>().persistent(SimpleFluidContent.CODEC).networkSynchronized(SimpleFluidContent.STREAM_CODEC)
+					.build());
 	public static final Supplier<DataComponentType<StorageToolItem.Mode>> TOOL_MODE = DATA_COMPONENT_TYPES.register("tool_mode",
 			() -> new DataComponentType.Builder<StorageToolItem.Mode>().persistent(StorageToolItem.Mode.CODEC)
 					.networkSynchronized(StorageToolItem.Mode.STREAM_CODEC).build());
@@ -121,6 +127,8 @@ public class ModDataComponents {
 					.networkSynchronized(FilterAttributes.STREAM_CODEC).build());
 
 	public static void register(IEventBus modBus) {
+		ContainerContents.SettingsCategoryDataRegistry.register(FluidMemorySettingsCategory.Data.CODEC, FluidMemorySettingsCategory.Data.STREAM_CODEC,
+				FluidMemorySettingsCategory.NAME);
 		DATA_COMPONENT_TYPES.register(modBus);
 	}
 
