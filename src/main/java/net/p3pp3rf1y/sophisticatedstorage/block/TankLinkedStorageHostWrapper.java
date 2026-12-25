@@ -4,11 +4,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageVirtualHost;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageSnapshotProfile;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
-import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
 import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
 
 import java.util.Optional;
@@ -23,19 +23,42 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 	private static final String RENDER_INFO_TAG = "renderInfo";
 	private final ILinkedStorageContents contents;
 	private final CompoundTag carrier;
+	private final Optional<IStorageFluidHandler> primaryFluidAccess;
+
 	public static TankLinkedStorageHostWrapper create(ILinkedStorageContents contents, CompoundTag carrier) {
 		return new TankLinkedStorageHostWrapper(contents, carrier.copy());
 	}
 	private TankLinkedStorageHostWrapper(ILinkedStorageContents contents, CompoundTag carrier) {
 		super(contents::markChanged, contents::markRenderDirty, () -> TankTier.valueOf(carrier.getStringOr(TIER_TAG, TankTier.IRON.name())),
-				() -> carrier.getIntOr(HEIGHT_TAG, 1), () -> RegistryHelper.getRegistryAccess().orElseThrow(), () -> false);
+				() -> carrier.getIntOr(HEIGHT_TAG, 1), () -> false);
 		this.contents = contents;
 		this.carrier = carrier;
+		primaryFluidAccess = Optional.of(getFluidAccess(() -> carrier.getBooleanOr(LOCKED_TAG, false), false));
 		replaceContents(contents.contents());
 		setUpgradeCachesInvalidatedHandler(contents::onHandlersInvalidated);
 		getRenderDataHandler()
 				.reloadFrom(RenderData.CODEC.parse(NbtOps.INSTANCE, carrier.getCompoundOrEmpty(RENDER_INFO_TAG)).result().orElse(RenderData.EMPTY));
 	}
+
+	void installPrimaryLock(boolean locked) {
+		carrier.putBoolean(LOCKED_TAG, locked);
+	}
+
+	public void publishFluidMemoryMigration() {
+		contents.markRenderDirty();
+	}
+
+	@Override
+	public Optional<IStorageFluidHandler> getFluidHandler() {
+		return primaryFluidAccess;
+	}
+
+	@Override
+	void publishPartition() {
+		contents.setContents(contents.groupId(), getContents());
+		super.publishPartition();
+	}
+
 	@Override
 	protected void save() {
 		if (contents != null) {

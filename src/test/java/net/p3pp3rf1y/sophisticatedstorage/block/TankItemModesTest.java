@@ -47,6 +47,7 @@ import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
 import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem.Mode;
 import net.p3pp3rf1y.sophisticatedstorage.network.ScrolledToolPayload;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -85,6 +86,7 @@ class TankItemModesTest {
 		ModItems.STACK_UPGRADE_TIER_1.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 		Items.WATER_BUCKET.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 	}
+
 	@AfterAll
 	static void clearConfig() {
 		StorageLinkedCapabilitiesTest.clearConfig();
@@ -320,6 +322,51 @@ class TankItemModesTest {
 		verify(fixture.level, never()).setBlock(any(), any(), anyInt());
 	}
 
+	@ParameterizedTest
+	@EnumSource(value = Mode.class, names = {"COLLECT_FLUID", "DISPENSE_FLUID"})
+	void packedTankWithSavedFluidModeOnlyOffersPlacement(Mode savedMode) {
+		Fixture fixture = fixture(savedMode);
+		ItemStack packed = fixture.held.get();
+		packed.set(ModDataComponents.PACKED, true);
+		TankBlockItem.cycleMode(packed, true);
+
+		assertEquals(savedMode, packed.get(ModDataComponents.TANK_ITEM_MODE));
+		assertEquals(Mode.PLACE_TANK, TankBlockItem.getMode(packed));
+		assertNull(TankItemStorageWrapper.getCapability(packed));
+		assertEquals(InteractionResult.PASS, fixture.use());
+		verify(fixture.level, never()).setBlock(any(), any(), anyInt());
+	}
+
+	@Test
+	void dispensingIntoAPlacedLockLearnsExactFluidAndRejectsPlainFluidAfterDraining() {
+		Fixture fixture = fixture(Mode.DISPENSE_FLUID);
+		when(fixture.level.registryAccess()).thenReturn(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+		TankBlockEntity target = new TankBlockEntity(POS, ModBlocks.IRON_TANK.get().defaultBlockState());
+		target.setLevel(fixture.level);
+		target.toggleLock();
+		when(fixture.level.getBlockEntity(POS)).thenReturn(target);
+		ResourceHandler<FluidResource> automation = target.getLiveFluidAccess(false).orElseThrow();
+		FluidStack namedWater = new FluidStack(Fluids.WATER, 1000);
+		namedWater.set(DataComponents.CUSTOM_NAME, Component.literal("Portable tank water"));
+		FluidResource expected = FluidResource.of(namedWater);
+		fill(TankItemStorageWrapper.getCapability(fixture.held.get()), namedWater);
+
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(0, automation.insert(0, expected, 1000, tx));
+		}
+		assertEquals(InteractionResult.SUCCESS, fixture.use());
+		assertEquals(expected, automation.getResource(0));
+		assertTrue(contents(fixture).isEmpty());
+		drain(automation, 1000);
+
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(0, automation.insert(0, FluidResource.of(Fluids.WATER), 1000, tx));
+			assertEquals(1000, automation.insert(0, expected, 1000, tx));
+			tx.commit();
+		}
+		assertEquals(expected, automation.getResource(0));
+	}
+
 	@Test
 	void appendHoverTextCombinesPersistedFluidAndCapacity() {
 		Fixture fixture = fixture(Mode.PLACE_TANK);
@@ -400,9 +447,11 @@ class TankItemModesTest {
 		assertEquals(amount, drained);
 	}
 	private static TankFluidHandler handler(int capacity) {
-		return new TankFluidHandler(() -> capacity, () -> ItemStack.EMPTY, () -> false, (fluid, type) -> false, () -> {
-		}, () -> {
-		});
+		return new TankFluidHandler(() -> capacity, () -> capacity, () -> ItemStack.EMPTY, () -> false,
+				new FluidMemorySettingsCategory(new FluidMemorySettingsCategory.Data(), () -> {
+				}), (fluid, type) -> false, fluid -> {
+				}, () -> {
+				});
 	}
 	private static MockedStatic<RegistryHelper> registry() {
 		MockedStatic<RegistryHelper> registry = mockStatic(RegistryHelper.class, CALLS_REAL_METHODS);

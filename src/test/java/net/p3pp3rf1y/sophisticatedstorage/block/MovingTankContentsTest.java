@@ -1,22 +1,35 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.SimpleFluidContent;
+import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
@@ -27,10 +40,14 @@ import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointRole;
 import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
+import net.p3pp3rf1y.sophisticatedcore.util.ValueIOHelper;
 import net.p3pp3rf1y.sophisticatedstorage.entity.StorageHolderBase;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModDataComponents;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
+import net.p3pp3rf1y.sophisticatedstorage.item.TankBlockItem;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,13 +56,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,6 +74,222 @@ import static org.mockito.Mockito.*;
 
 class MovingTankContentsTest {
 	private MockedStatic<RegistryHelper> registryMock;
+
+	@ParameterizedTest
+	@ValueSource(ints = {0, 1})
+	void onLoadRefreshesTheUpperCapabilityCacheWhenBothSegmentsAreReady(int first) {
+		FluidStack water = namedWater();
+		RegistryAccess registries = RegistryHelper.getRegistryAccess().orElseThrow();
+		ServerLevel level = mock(ServerLevel.class);
+		when(level.registryAccess()).thenReturn(registries);
+		TankBlockEntity bottom = new TankBlockEntity(BlockPos.ZERO, ModBlocks.GOLD_TANK.get().defaultBlockState());
+		ContainerContents contents = new ContainerContents();
+		contents.tank().setFluid(water);
+		TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+		saved.putBoolean("locked", true);
+		saved.store("tankContents", ContainerContents.CODEC, contents);
+		bottom.loadAdditional(ValueIOHelper.inputFromCompoundTag(registries, saved.buildResult()));
+		BlockPos upperPos = BlockPos.ZERO.above();
+		TankBlockEntity upper = new TankBlockEntity(upperPos, bottom.getBlockState());
+		bottom.setLevel(level);
+		upper.setLevel(level);
+		when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(bottom);
+		when(level.getBlockEntity(upperPos)).thenReturn(upper);
+		when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
+		bottom.configureGroup(2);
+		BlockCapabilityCache<ResourceHandler<FluidResource>, Direction> upperCache = fluidCache(level, upper);
+		List<TankBlockEntity> segments = List.of(bottom, upper);
+
+		ResourceHandler<FluidResource> beforeLoad = upperCache.getCapability();
+		segments.get(first).onLoad();
+		ResourceHandler<FluidResource> afterFirstLoad = upperCache.getCapability();
+		segments.get(1 - first).onLoad();
+		ResourceHandler<FluidResource> ready = upperCache.getCapability();
+		assertNotNull(ready);
+		FluidResource resource = ready.getResource(0);
+		FluidStack stored = resource.toStack(ready.getAmountAsInt(0));
+		FluidStack drained;
+		try (Transaction tx = Transaction.openRoot()) {
+			drained = resource.toStack(ready.extract(0, resource, water.getAmount(), tx));
+			tx.commit();
+		}
+
+		assertNull(beforeLoad);
+		assertNull(afterFirstLoad);
+		assertTrue(FluidStack.matches(water, stored));
+		assertTrue(FluidStack.matches(water, drained));
+		assertEquals(0, ready.getAmountAsInt(0));
+		assertTrue(FluidStack.matches(water.copyWithAmount(1), remembered(bottom)));
+		assertTrue(ready.isValid(0, FluidResource.of(water)));
+		FluidStack different = water.copy();
+		different.set(DataComponents.CUSTOM_NAME, Component.literal("Different components"));
+		assertFalse(ready.isValid(0, FluidResource.of(different)));
+		bottom.setLevel(level);
+		assertSame(ready, upperCache.getCapability(), "same-level attachment leaves a primed cache intact");
+	}
+
+	@Test
+	void onLoadKeepsCapabilityClosedThroughControllerRegistrationAndFirstMemorySync() {
+		FluidStack water = namedWater();
+		ServerLevel level = mock(ServerLevel.class);
+		TankBlockEntity tank = legacyTank(water);
+		tank.setLevel(level);
+		BlockPos controllerPos = BlockPos.ZERO.east();
+		tank.setControllerPos(controllerPos);
+		ServerChunkCache chunks = mock(ServerChunkCache.class);
+		LevelChunk chunk = mock(LevelChunk.class);
+		ControllerBlockEntity controller = mock(ControllerBlockEntity.class);
+		when(level.getChunkSource()).thenReturn(chunks);
+		when(level.isInValidBounds(controllerPos)).thenReturn(true);
+		when(chunks.getChunkNow(0, 0)).thenReturn(chunk);
+		when(chunk.getBlockEntity(controllerPos, LevelChunk.EntityCreationType.IMMEDIATE)).thenReturn(controller);
+		when(controller.isStorageConnected(BlockPos.ZERO)).thenReturn(true);
+		when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(tank);
+		List<String> notifications = new ArrayList<>();
+		doAnswer(invocation -> {
+			notifications.add("controller");
+			assertNull(tank.getExternalFluidHandler(Direction.NORTH));
+			return null;
+		}).when(controller).addStorageStacksAndRegisterListeners(BlockPos.ZERO);
+		doAnswer(invocation -> {
+			notifications.add("sync");
+			assertNull(tank.getExternalFluidHandler(Direction.NORTH));
+			assertEquals(FluidResource.of(water), FluidResource.of(remembered(tank)));
+			return null;
+		}).when(level).sendBlockUpdated(eq(BlockPos.ZERO), any(), any(), anyInt());
+
+		assertTrue(remembered(tank).isEmpty(), "setLevel must not seed legacy memory");
+		assertTrue(notifications.isEmpty(), "setLevel must not publish the migration");
+		tank.onLoad();
+		assertEquals(List.of("controller", "sync"), notifications);
+		assertNotNull(tank.getExternalFluidHandler(Direction.NORTH));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void replacementOrRestoreInstallsLockAndMemoryBeforeTheFirstNotification(boolean movingRestore) {
+		FluidStack water = namedWater();
+		ServerLevel level = mock(ServerLevel.class);
+		RegistryAccess registries = RegistryHelper.getRegistryAccess().orElseThrow();
+		when(level.registryAccess()).thenReturn(registries);
+		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.GOLD_TANK.get().defaultBlockState());
+		tank.setLevel(level);
+		when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(tank);
+		AtomicInteger notifications = new AtomicInteger();
+		doAnswer(invocation -> {
+			notifications.incrementAndGet();
+			assertTrue(tank.isLocked());
+			assertTrue(FluidStack.matches(water, tank.getStorageWrapper().getTankFluidHandler().getFluidInTank(0)));
+			assertEquals(FluidResource.of(water), FluidResource.of(remembered(tank)));
+			return null;
+		}).when(level).sendBlockUpdated(eq(BlockPos.ZERO), any(), any(), anyInt());
+		if (movingRestore) {
+			ItemStack legacy = waterTank(1, water.getAmount());
+			legacy.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(water));
+			legacy.set(ModDataComponents.LOCKED, true);
+			tank.restoreMovingStack(legacy);
+		} else {
+			TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries);
+			legacyTank(water).saveAdditional(saved);
+			tank.loadAdditional(ValueIOHelper.inputFromCompoundTag(registries, saved.buildResult()));
+		}
+		assertTrue(notifications.get() > 0);
+	}
+
+	private static BlockCapabilityCache<ResourceHandler<FluidResource>, Direction> fluidCache(ServerLevel level, TankBlockEntity tank) {
+		BlockPos pos = tank.getBlockPos();
+		AtomicReference<ICapabilityInvalidationListener> listener = new AtomicReference<>();
+		when(level.isLoaded(pos)).thenReturn(true);
+		when(level.getCapability(Capabilities.Fluid.BLOCK, pos, Direction.NORTH))
+				.thenAnswer(invocation -> tank.getLevel() == level ? tank.getExternalFluidHandler(Direction.NORTH) : null);
+		doAnswer(invocation -> {
+			listener.set(invocation.getArgument(1));
+			return null;
+		}).when(level).registerCapabilityListener(eq(pos), any());
+		doAnswer(invocation -> {
+			listener.get().onInvalidate();
+			return null;
+		}).when(level).invalidateCapabilities(pos);
+		return BlockCapabilityCache.create(Capabilities.Fluid.BLOCK, level, pos, Direction.NORTH, () -> true, () -> {
+		});
+	}
+
+	@Test
+	void placeBlockRoutesTheUpperTankBeforePublishingTheNewGroup() throws ReflectiveOperationException {
+		FluidStack water = namedWater();
+		ItemStack legacy = tankWith(water);
+		legacy.set(ModDataComponents.LOCKED, true);
+		legacy.set(ModDataComponents.PACKED, true);
+		legacy.set(ModDataComponents.TANK_HEIGHT, 2);
+		ServerLevel level = mock(ServerLevel.class);
+		RegistryAccess registries = RegistryHelper.getRegistryAccess().orElseThrow();
+		when(level.registryAccess()).thenReturn(registries);
+		BlockState state = ModBlocks.GOLD_TANK.get().defaultBlockState();
+		BlockPos upperPos = BlockPos.ZERO.above();
+		TankBlockEntity bottom = new TankBlockEntity(BlockPos.ZERO, state);
+		TankBlockEntity upper = new TankBlockEntity(upperPos, state);
+		bottom.setLevel(level);
+		upper.setLevel(level);
+		when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(bottom);
+		when(level.getBlockEntity(upperPos)).thenReturn(upper);
+		BlockPlaceContext context = stackedPlacementContext(level, state, legacy);
+		List<UpperTankState> notifications = new ArrayList<>();
+		doAnswer(invocation -> {
+			FluidStack fluid = upper.getStorageWrapper().getTankFluidHandler().getFluidInTank(0).copy();
+			notifications.add(new UpperTankState(upper.getPrimary(), upper.isPacked(), upper.isLocked(), fluid, remembered(upper),
+					upper.getExternalFluidHandler(Direction.NORTH)));
+			return true;
+		}).when(level).setBlock(eq(BlockPos.ZERO), argThat(published -> published.getValue(TankBlock.FORM) == TankForm.BOTTOM), eq(Block.UPDATE_CLIENTS));
+		Method placeBlock = TankBlockItem.class.getDeclaredMethod("placeBlock", BlockPlaceContext.class, BlockState.class);
+		placeBlock.setAccessible(true);
+
+		boolean placed = (boolean) placeBlock.invoke(legacy.getItem(), context, state);
+
+		assertTrue(placed);
+		assertEquals(1, notifications.size());
+		UpperTankState observed = notifications.getFirst();
+		assertSame(bottom, observed.primary().orElseThrow());
+		assertFalse(observed.packed());
+		assertNull(observed.capability());
+		assertTrue(observed.locked());
+		assertTrue(FluidStack.matches(water, observed.fluid()));
+		assertTrue(FluidStack.matches(water.copyWithAmount(1), observed.remembered()));
+	}
+
+	private record UpperTankState(Optional<TankBlockEntity> primary, boolean packed, boolean locked, FluidStack fluid, FluidStack remembered,
+			@Nullable ResourceHandler<FluidResource> capability) {
+	}
+
+	private static BlockPlaceContext stackedPlacementContext(ServerLevel level, BlockState state, ItemStack stack) {
+		when(level.hasChunkAt(BlockPos.ZERO)).thenReturn(true);
+		when(level.hasChunkAt(BlockPos.ZERO.above())).thenReturn(true);
+		BlockPlaceContext context = mock(BlockPlaceContext.class);
+		when(context.getLevel()).thenReturn(level);
+		when(context.getClickedPos()).thenReturn(BlockPos.ZERO);
+		when(context.getItemInHand()).thenReturn(stack);
+		when(context.isSecondaryUseActive()).thenReturn(true);
+		when(level.isInWorldBounds(any(BlockPos.class))).thenReturn(true);
+		when(level.getBlockState(any(BlockPos.class))).thenReturn(Blocks.AIR.defaultBlockState());
+		when(level.isUnobstructed(eq(state), any(BlockPos.class), any(CollisionContext.class))).thenReturn(true);
+		return context;
+	}
+
+	private static FluidStack namedWater() {
+		FluidStack water = new FluidStack(Fluids.WATER, 1000);
+		water.set(DataComponents.CUSTOM_NAME, Component.literal("Placed legacy water"));
+		return water;
+	}
+
+	private static TankBlockEntity legacyTank(FluidStack water) {
+		TankBlockEntity tank = new TankBlockEntity(BlockPos.ZERO, ModBlocks.GOLD_TANK.get().defaultBlockState());
+		tank.installSavedLock(true);
+		tank.getStorageWrapper().getContents().tank().setFluid(water);
+		return tank;
+	}
+
+	private static FluidStack remembered(TankBlockEntity tank) {
+		return tank.getStorageWrapper().getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).getRemembered().copy();
+	}
 
 	@BeforeAll
 	static void bootstrap() throws ReflectiveOperationException {
@@ -335,6 +572,53 @@ class MovingTankContentsTest {
 	}
 
 	@Test
+	void restoringAnEmptyMovingLockRestoresItsExactMemory() {
+		TankBlockEntity restored = renderedTank();
+		when(restored.getLevel().getBlockEntity(BlockPos.ZERO)).thenReturn(restored);
+		FluidStack namedWater = new FluidStack(Fluids.WATER, 1);
+		namedWater.set(DataComponents.CUSTOM_NAME, Component.literal("Moving water"));
+		FluidResource expected = FluidResource.of(namedWater);
+		ItemStack snapshot = tank(1);
+		snapshot.set(ModDataComponents.LOCKED, true);
+		snapshot.set(ModDataComponents.TANK_FLUID_MEMORY, SimpleFluidContent.copyOf(namedWater));
+
+		restored.restoreMovingStack(snapshot);
+
+		assertTrue(restored.isLocked());
+		IStorageFluidHandler automation = restored.getLiveFluidAccess(false).orElseThrow();
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(0, automation.insert(0, FluidResource.of(Fluids.WATER), 1000, tx, true));
+			assertEquals(1000, automation.insert(0, expected, 1000, tx, true));
+			tx.commit();
+		}
+		assertEquals(expected, automation.getResource(0));
+	}
+
+	@Test
+	void serverMovingAttachmentMigratesExactLegacyMemoryWithoutChangingTheOriginalStack() {
+		ServerLevel level = mock(ServerLevel.class);
+		ItemStack legacy = fullUpgradedTank(1);
+		legacy.set(ModDataComponents.LOCKED, true);
+		AtomicReference<ItemStack> synced = new AtomicReference<>(legacy);
+		RenderHolder holder = mock(RenderHolder.class, CALLS_REAL_METHODS);
+		doReturn(level).when(holder).getLevel();
+		doAnswer(invocation -> synced.get()).when(holder).getSyncedStorageStack();
+		doAnswer(invocation -> {
+			synced.set(invocation.getArgument(0));
+			return null;
+		}).when(holder).setSyncedStorageStack(any());
+		doAnswer(invocation -> ((ItemStack) invocation.getArgument(0)).getOrDefault(ModDataComponents.LOCKED, false)).when(holder).isLocked(any());
+
+		holder.attachTank(level);
+
+		assertNotSame(legacy, synced.get());
+		assertFalse(legacy.has(ModDataComponents.TANK_FLUID_MEMORY));
+		assertEquals(FluidResource.of(legacy.get(ModCoreDataComponents.FLUID_CONTENTS).copy()),
+				FluidResource.of(synced.get().get(ModDataComponents.TANK_FLUID_MEMORY).copy()));
+		assertEquals(1, synced.get().get(ModDataComponents.TANK_FLUID_MEMORY).getAmount());
+	}
+
+	@Test
 	void restoreMovingRenderStackReplacesAnOldLinkedBindingWithoutChangingSharedOrSourceContents() {
 		TankBlockEntity rendered = renderedTank();
 		ItemStack original = fullUpgradedTank(3);
@@ -465,6 +749,19 @@ class MovingTankContentsTest {
 		@Override
 		public abstract ItemStack getSyncedStorageStack();
 
+		@Override
+		public abstract void setSyncedStorageStack(ItemStack stack);
+
+		@Override
+		public abstract boolean isLocked(ItemStack stack);
+
+		@Override
+		public abstract Level getLevel();
+
+		void attachTank(ServerLevel level) {
+			attachServerTankStorage(level);
+		}
+
 		void requestRenderUpdate() {
 			updateRenderAttributes = true;
 		}
@@ -503,9 +800,96 @@ class MovingTankContentsTest {
 	}
 
 	@Test
+	void getTankFluidAccessResolvesTheReplacementWhenTheRetainedViewReadsFirst() {
+		RenderHolder holder = copyingTankHolder(waterTank(1, 1000));
+		IStorageFluidHandler retained = holder.getTankFluidAccess(false);
+		TankStorageWrapper original = (TankStorageWrapper) holder.getStorageWrapper();
+		FluidStack lava = replacementLava();
+		holder.setStorageItem(tankWith(lava));
+
+		FluidResource retainedRead = retained.getResource(0);
+
+		assertNotSame(original, holder.getStorageWrapper());
+		assertEquals(FluidResource.of(lava), retainedRead);
+		assertEquals(lava.getAmount(), retained.getAmountAsLong(0));
+		assertMovingFluid(lava, holder.getTankFluidAccess(false));
+	}
+
+	@Test
+	void getTankFluidAccessResolvesTheReplacementWhenTheFreshViewReadsFirst() {
+		RenderHolder holder = copyingTankHolder(waterTank(1, 1000));
+		IStorageFluidHandler retained = holder.getTankFluidAccess(false);
+		TankStorageWrapper original = (TankStorageWrapper) holder.getStorageWrapper();
+		FluidStack lava = replacementLava();
+		holder.setStorageItem(tankWith(lava));
+
+		IStorageFluidHandler fresh = holder.getTankFluidAccess(false);
+		FluidResource freshRead = fresh.getResource(0);
+
+		assertNotSame(original, holder.getStorageWrapper());
+		assertEquals(FluidResource.of(lava), freshRead);
+		assertEquals(lava.getAmount(), fresh.getAmountAsLong(0));
+		assertMovingFluid(lava, retained);
+	}
+
+	@Test
+	void drainThroughARetainedViewMutatesOnlyTheSyncedCopyOfTheReplacement() {
+		RenderHolder holder = copyingTankHolder(waterTank(1, 1000));
+		IStorageFluidHandler retained = holder.getTankFluidAccess(false);
+		TankStorageWrapper original = (TankStorageWrapper) holder.getStorageWrapper();
+		FluidStack lava = replacementLava();
+		ItemStack replacement = tankWith(lava);
+		holder.setStorageItem(replacement);
+		IStorageFluidHandler fresh = holder.getTankFluidAccess(false);
+
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, retained.extract(0, FluidResource.of(lava), 1000, tx, true));
+			tx.commit();
+		}
+
+		FluidStack remaining = lava.copyWithAmount(1000);
+		assertMovingFluid(remaining, fresh);
+		assertEquals(SimpleFluidContent.copyOf(remaining), holder.getSyncedStorageStack().get(ModCoreDataComponents.FLUID_CONTENTS));
+		assertTrue(FluidStack.matches(new FluidStack(Fluids.WATER, 1000), original.getTankFluidHandler().getFluidInTank(0)));
+		assertEquals(SimpleFluidContent.copyOf(lava), replacement.get(ModCoreDataComponents.FLUID_CONTENTS));
+	}
+
+	private static void assertMovingFluid(FluidStack expected, IStorageFluidHandler handler) {
+		assertEquals(FluidResource.of(expected), handler.getResource(0));
+		assertEquals(expected.getAmount(), handler.getAmountAsLong(0));
+	}
+
+	private static RenderHolder copyingTankHolder(ItemStack stack) {
+		AtomicReference<ItemStack> synced = new AtomicReference<>();
+		RenderHolder holder = mock(RenderHolder.class, CALLS_REAL_METHODS);
+		doReturn(mock(ServerLevel.class)).when(holder).getLevel();
+		doAnswer(invocation -> synced.get()).when(holder).getSyncedStorageStack();
+		doAnswer(invocation -> {
+			ItemStack updated = invocation.getArgument(0);
+			synced.set(updated.copy());
+			return null;
+		}).when(holder).setSyncedStorageStack(any());
+		doAnswer(invocation -> ((ItemStack) invocation.getArgument(0)).getOrDefault(ModDataComponents.LOCKED, false)).when(holder).isLocked(any());
+		holder.setStorageItem(stack);
+		return holder;
+	}
+
+	private static FluidStack replacementLava() {
+		FluidStack lava = new FluidStack(Fluids.LAVA, 2000);
+		lava.set(DataComponents.CUSTOM_NAME, Component.literal("Replacement lava"));
+		return lava;
+	}
+
+	private static ItemStack tankWith(FluidStack fluid) {
+		ItemStack stack = tank(1);
+		stack.set(ModCoreDataComponents.FLUID_CONTENTS, SimpleFluidContent.copyOf(fluid));
+		return stack;
+	}
+
+	@Test
 	void getTankFluidHandlerRejectsAnEmptyFillThroughALockedPrimaryEndpoint() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		ContentsFilteredFluidHandler primary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> true);
+		IStorageFluidHandler primary = host.getFluidAccess(() -> true, false);
 
 		int inserted = insert(primary, Fluids.WATER, 1000, true);
 
@@ -516,7 +900,7 @@ class MovingTankContentsTest {
 	@Test
 	void getTankFluidHandlerSimulatesAnUnlockedSecondaryFillDespiteALockedPrimaryCarrier() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> false);
+		IStorageFluidHandler secondary = host.getFluidAccess(() -> false, false);
 
 		int inserted = insert(secondary, Fluids.WATER, 1000, false);
 
@@ -527,7 +911,7 @@ class MovingTankContentsTest {
 	@Test
 	void getTankFluidHandlerAcceptsAnUnlockedSecondaryFillDespiteALockedPrimaryCarrier() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> false);
+		IStorageFluidHandler secondary = host.getFluidAccess(() -> false, false);
 
 		int inserted = insert(secondary, Fluids.WATER, 1000, true);
 
@@ -539,7 +923,7 @@ class MovingTankContentsTest {
 	void getTankFluidHandlerObservesASecondaryEndpointBecomingLocked() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
 		AtomicBoolean locked = new AtomicBoolean(false);
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), locked::get);
+		IStorageFluidHandler secondary = host.getFluidAccess(locked::get, false);
 		locked.set(true);
 
 		int inserted = insert(secondary, Fluids.WATER, 1000, true);
@@ -551,8 +935,8 @@ class MovingTankContentsTest {
 	@Test
 	void getTankFluidHandlerAllowsMatchingFluidThroughALockedSecondaryEndpoint() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		insert(host.getTankFluidHandler(), Fluids.WATER, 1000, true);
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> true);
+		insert(host.getFluidAccess(() -> false, false), Fluids.WATER, 1000, true);
+		IStorageFluidHandler secondary = host.getFluidAccess(() -> true, false);
 
 		int inserted = insert(secondary, Fluids.WATER, 1000, true);
 
@@ -563,8 +947,8 @@ class MovingTankContentsTest {
 	@Test
 	void getTankFluidHandlerRejectsDifferentFluidThroughALockedSecondaryEndpoint() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		insert(host.getTankFluidHandler(), Fluids.WATER, 1000, true);
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> true);
+		insert(host.getFluidAccess(() -> false, false), Fluids.WATER, 1000, true);
+		IStorageFluidHandler secondary = host.getFluidAccess(() -> true, false);
 
 		int inserted = insert(secondary, Fluids.LAVA, 1000, true);
 
@@ -576,8 +960,8 @@ class MovingTankContentsTest {
 	@Test
 	void getTankFluidHandlerAllowsDrainingThroughALockedSecondaryEndpoint() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		insert(host.getTankFluidHandler(), Fluids.WATER, 2000, true);
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> true);
+		insert(host.getFluidAccess(() -> false, false), Fluids.WATER, 2000, true);
+		IStorageFluidHandler secondary = host.getFluidAccess(() -> true, false);
 
 		int extracted = extract(secondary, Fluids.WATER, 2000, true);
 
@@ -586,23 +970,42 @@ class MovingTankContentsTest {
 	}
 
 	@Test
-	void getTankFluidHandlerRejectsAnEmptyLockedSecondaryFillAfterDraining() {
+	void getFluidAccessAcceptsRememberedComponentsAfterDrainingTheLockedSecondary() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), () -> true);
-		insert(host.getTankFluidHandler(), Fluids.WATER, 1000, true);
-		extract(secondary, Fluids.WATER, 1000, true);
+		IStorageFluidHandler secondary = host.getFluidAccess(() -> true, false);
+		IStorageFluidHandler player = host.getFluidAccess(() -> true, true);
+		FluidStack namedWater = new FluidStack(Fluids.WATER, 1);
+		namedWater.set(DataComponents.CUSTOM_NAME, Component.literal("Remember exactly"));
+		FluidResource expected = FluidResource.of(namedWater);
 
-		int inserted = insert(secondary, Fluids.WATER, 1000, true);
-
-		assertEquals(0, inserted);
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, player.insert(0, expected, 1000, tx, true));
+		}
 		assertTrue(host.getTankFluidHandler().getFluidInTank(0).isEmpty());
+		assertEquals(0, insert(secondary, Fluids.WATER, 1000, true));
+
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, player.insert(0, expected, 1000, tx, true));
+			tx.commit();
+		}
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, secondary.extract(0, expected, 1000, tx, true));
+			tx.commit();
+		}
+		assertTrue(host.getTankFluidHandler().getFluidInTank(0).isEmpty());
+		assertEquals(0, insert(secondary, Fluids.WATER, 1000, true));
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, secondary.insert(0, expected, 1000, tx, true));
+			tx.commit();
+		}
+		assertEquals(expected, FluidResource.of(host.getTankFluidHandler().getFluidInTank(0)));
 	}
 
 	@Test
 	void getTankFluidHandlerObservesThePrimaryEndpointBecomingUnlocked() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
 		AtomicBoolean locked = new AtomicBoolean(true);
-		ContentsFilteredFluidHandler primary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), locked::get);
+		IStorageFluidHandler primary = host.getFluidAccess(locked::get, false);
 		locked.set(false);
 
 		int inserted = insert(primary, Fluids.LAVA, 1000, true);
@@ -614,9 +1017,9 @@ class MovingTankContentsTest {
 	@Test
 	void getTankFluidHandlerAllowsNewFluidAfterDrainingAndUnlockingTheSecondaryEndpoint() {
 		TankLinkedStorageHostWrapper host = linkedHostWithLockedPrimaryCarrier();
-		insert(host.getTankFluidHandler(), Fluids.LAVA, 1000, true);
+		insert(host.getFluidAccess(() -> false, false), Fluids.LAVA, 1000, true);
 		AtomicBoolean locked = new AtomicBoolean(true);
-		ContentsFilteredFluidHandler secondary = new ContentsFilteredFluidHandler(host.getTankFluidHandler(), locked::get);
+		IStorageFluidHandler secondary = host.getFluidAccess(locked::get, false);
 		extract(secondary, Fluids.LAVA, 1000, true);
 		locked.set(false);
 

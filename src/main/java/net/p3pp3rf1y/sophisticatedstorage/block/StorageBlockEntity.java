@@ -364,9 +364,16 @@ public abstract class StorageBlockEntity extends BlockEntity
 	@Override
 	public void loadAdditional(ValueInput in) {
 		super.loadAdditional(in);
+		loadStorageData(in);
+	}
+
+	void loadStorageData(ValueInput in) {
 		loadSynchronizedData(in);
 		loadStorageWrapper(in);
+		loadSavedControllerLink(in);
+	}
 
+	void loadSavedControllerLink(ValueInput in) {
 		isLinkedToController = in.getBooleanOr("isLinkedToController", false);
 	}
 
@@ -387,21 +394,42 @@ public abstract class StorageBlockEntity extends BlockEntity
 	public void onLoad() {
 		super.onLoad();
 		if (level instanceof ServerLevel serverLevel && linkedStorageEndpoint != null) {
-			LinkedStorageGroupManager manager = LinkedStorageGroupsSavedData.get(serverLevel).manager();
-			if (manager.isEndpointMember(linkedStorageEndpoint.groupId(), linkedStorageEndpoint.endpointId())) {
-				bindLinkedStorage(serverLevel, linkedStorageEndpoint);
-			} else {
-				clearLinkedStorage();
-			}
+			onServerLinkedStorageLoad(serverLevel, linkedStorageEndpoint);
 		}
 		storageWrapper.onInit(level);
 		registerWithControllerOnLoad();
 	}
 
+	void onServerLinkedStorageLoad(ServerLevel level, LinkedStorageEndpointData endpoint) {
+		if (isLinkedStorageEndpointMember(level, endpoint)) {
+			bindLinkedStorage(level, endpoint);
+		} else {
+			clearLinkedStorage();
+		}
+	}
+
+	static boolean isLinkedStorageEndpointMember(ServerLevel level, LinkedStorageEndpointData endpoint) {
+		return LinkedStorageGroupsSavedData.get(level).manager().isEndpointMember(endpoint.groupId(), endpoint.endpointId());
+	}
+
+	static Optional<LinkedStorageEndpointData> readSavedEndpoint(ValueInput in) {
+		return in.child(LINKED_STORAGE_ENDPOINT_TAG)
+				.flatMap(endpointData -> endpointData.read(LINKED_STORAGE_GROUP_ID_TAG, UUIDUtil.CODEC).flatMap(groupId -> endpointData
+						.read(LINKED_STORAGE_ENDPOINT_ID_TAG, UUIDUtil.CODEC).map(endpointId -> new LinkedStorageEndpointData(groupId, endpointId))));
+	}
+
 	public void loadSynchronizedData(ValueInput in) {
 		loadLinkedStorageData(in);
+		installSavedLock(in.getBooleanOr("locked", false));
+		loadSynchronizedDataAfterLock(in);
+	}
+
+	void installSavedLock(boolean locked) {
+		this.locked = locked;
+	}
+
+	void loadSynchronizedDataAfterLock(ValueInput in) {
 		displayName = in.read("displayName", ComponentSerialization.CODEC).orElse(null);
-		locked = in.getBooleanOr("locked", false);
 		showLock = in.getBooleanOr("showLock", true);
 		showTier = in.getBooleanOr("showTier", true);
 		showUpgrades = in.getBooleanOr("showUpgrades", false);
@@ -415,10 +443,7 @@ public abstract class StorageBlockEntity extends BlockEntity
 
 	private void loadLinkedStorageData(ValueInput in) {
 		Optional<ValueInput> endpointTag = in.child(LINKED_STORAGE_ENDPOINT_TAG);
-		LinkedStorageEndpointData endpoint = endpointTag
-				.flatMap(endpointData -> endpointData.read(LINKED_STORAGE_GROUP_ID_TAG, UUIDUtil.CODEC).flatMap(groupId -> endpointData
-						.read(LINKED_STORAGE_ENDPOINT_ID_TAG, UUIDUtil.CODEC).map(endpointId -> new LinkedStorageEndpointData(groupId, endpointId))))
-				.orElse(null);
+		LinkedStorageEndpointData endpoint = readSavedEndpoint(in).orElse(null);
 		if (endpoint == null) {
 			clearLinkedStorage();
 			return;
@@ -751,19 +776,32 @@ public abstract class StorageBlockEntity extends BlockEntity
 			linkedStorageEndpoint = endpoint;
 			linkedStorageHost = host;
 			storageWrapper.setLinkedStorage(host);
-			storageWrapper.setLinkedStorageEndpoint(endpoint,
-					manager.isPrimaryEndpoint(endpoint.groupId(), endpoint.endpointId())
-							? LinkedStorageEndpointRole.PRIMARY
-							: LinkedStorageEndpointRole.SECONDARY);
-			StorageLinkedStorageJukeboxPlaybackAnchors.refreshBlockAnchor(serverLevel, this);
-			linkedStorageSubscription = manager.subscribeToGroupChanges(endpoint.groupId(), this::refreshLinkedStorageState);
-			linkedStorageRootContentsReplacementSubscription = manager.subscribeToRootContentsReplacements(endpoint.groupId(), this::closeMenusForThisBlock);
-			refreshLinkedStorageState();
+			storageWrapper.setLinkedStorageEndpoint(endpoint, getEndpointRole(manager, endpoint));
+			finishLinkedStorageBinding(serverLevel, manager, endpoint);
 			return true;
 		}).orElseGet(() -> {
 			clearLinkedStorage();
 			return false;
 		});
+	}
+
+	static LinkedStorageEndpointRole getEndpointRole(LinkedStorageGroupManager manager, LinkedStorageEndpointData endpoint) {
+		return manager.isPrimaryEndpoint(endpoint.groupId(), endpoint.endpointId()) ? LinkedStorageEndpointRole.PRIMARY : LinkedStorageEndpointRole.SECONDARY;
+	}
+
+	void installLinkedStorageBinding(@Nullable LinkedStorageEndpointData endpoint, @Nullable IStorageWrapper host, @Nullable LinkedStorageEndpointRole role) {
+		closeLinkedStorageSubscription();
+		linkedStorageEndpoint = endpoint;
+		linkedStorageHost = host;
+		storageWrapper.setLinkedStorageEndpoint(endpoint, role);
+		storageWrapper.installLinkedStorage(host);
+	}
+
+	void finishLinkedStorageBinding(ServerLevel serverLevel, LinkedStorageGroupManager manager, LinkedStorageEndpointData endpoint) {
+		StorageLinkedStorageJukeboxPlaybackAnchors.refreshBlockAnchor(serverLevel, this);
+		linkedStorageSubscription = manager.subscribeToGroupChanges(endpoint.groupId(), this::refreshLinkedStorageState);
+		linkedStorageRootContentsReplacementSubscription = manager.subscribeToRootContentsReplacements(endpoint.groupId(), this::closeMenusForThisBlock);
+		refreshLinkedStorageState();
 	}
 
 	protected void clearLinkedStorage() {

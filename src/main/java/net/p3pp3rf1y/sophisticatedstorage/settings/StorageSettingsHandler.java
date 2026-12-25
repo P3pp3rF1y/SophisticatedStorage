@@ -19,6 +19,12 @@ public abstract class StorageSettingsHandler extends SettingsHandler {
 
 	protected abstract int getNumberOfDisplayItems();
 
+	public void addFluidMemoryCategory() {
+		addSettingsCategory(getSettingsData(), FluidMemorySettingsCategory.NAME,
+				() -> getSettingsData().categories().put(FluidMemorySettingsCategory.NAME, getTypeCategory(FluidMemorySettingsCategory.class).getData()),
+				FluidMemorySettingsCategory::new, FluidMemorySettingsCategory.Data::new);
+	}
+
 	@Override
 	protected void addItemDisplayCategory(Supplier<InventoryHandler> inventoryHandlerSupplier, Supplier<RenderDataHandler> renderDataHandlerSupplier,
 			ContainerContents.SettingsData settingsData) {

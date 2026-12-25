@@ -21,8 +21,13 @@ import net.p3pp3rf1y.sophisticatedcore.init.ModFluids;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ILinkedStorageEndpointAdapter.Compatibility;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageHostDescriptor;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.tank.TankContainerHandler;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidType;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidUpgradeItem;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.voiding.VoidUpgradeWrapper;
 import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
+import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
+import net.p3pp3rf1y.sophisticatedstorage.settings.FluidMemorySettingsCategory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,6 +73,7 @@ class TankContainerInteractionsTest {
 		Items.GLASS_BOTTLE.builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build());
 		Items.EXPERIENCE_BOTTLE.builtInRegistryHolder().bindComponents(DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build());
 		Items.STONE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+		ModItems.ADVANCED_VOID_UPGRADE.get().builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
 	}
 
 	@AfterAll
@@ -101,6 +107,70 @@ class TankContainerInteractionsTest {
 	}
 
 	private record ContainerParams(ItemStack filled, ItemStack empty, FluidStack fluid, boolean intoTank) {
+	}
+
+	@Test
+	void cursorLearnsAndTheLockedTankAcceptsWaterAfterDraining() {
+		TankStorageWrapper storage = storage();
+		AtomicReference<ItemStack> carried = new AtomicReference<>(new ItemStack(Items.WATER_BUCKET));
+		storage.interactWithContainer(carried.get(), carried::set, true);
+		assertTrue(carried.get().is(Items.BUCKET));
+		assertEquals(1000, storage.getTankFluidHandler().getAmountAsLong(0));
+		assertTrue(storage.getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).getRemembered().copy().is(Fluids.WATER));
+
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, storage.getTankFluidHandler().extract(0, FluidResource.of(Fluids.WATER), 1000, tx));
+			tx.commit();
+		}
+		try (Transaction tx = Transaction.openRoot()) {
+			assertEquals(1000, storage.getFluidAccess(() -> true, false).insert(0, FluidResource.of(Fluids.WATER), 1000, tx));
+			tx.commit();
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void tickContainersDoesNotStartCooldownForRejectedOrBlockedLockedInput(boolean blockedResult) {
+		TankStorageWrapper storage = storage();
+		ItemStacksResourceHandler inventory = storage.getContainerInventory();
+		set(inventory, TankContainerHandler.INPUT_SLOT, new ItemStack(Items.EXPERIENCE_BOTTLE, 3));
+		if (blockedResult) {
+			fill(storage.getTankFluidHandler(), new FluidStack(ModFluids.XP_STILL.get(), 160));
+			storage.updateFluidLock(true);
+			set(inventory, TankContainerHandler.INPUT_RESULT_SLOT, new ItemStack(Items.GLASS_BOTTLE, 64));
+		}
+		storage.tickContainers(0, true);
+		assertEquals(3, inventory.getAmountAsLong(TankContainerHandler.INPUT_SLOT));
+		assertEquals(blockedResult ? 160 : 0, storage.getTankFluidHandler().getAmountAsLong(0));
+		set(inventory, TankContainerHandler.INPUT_RESULT_SLOT, ItemStack.EMPTY);
+		storage.tickContainers(1, blockedResult);
+		assertEquals(2, inventory.getAmountAsLong(TankContainerHandler.INPUT_SLOT));
+		assertEquals(blockedResult ? 320 : 160, storage.getTankFluidHandler().getAmountAsLong(0));
+		assertTrue(inventory.getResource(TankContainerHandler.INPUT_RESULT_SLOT).toStack(1).is(Items.GLASS_BOTTLE));
+	}
+
+	@ParameterizedTest
+	@ValueSource(longs = {1, 20})
+	void tickContainersConsumesVoidOnlyInputAndHonorsCooldown(long nextTick) {
+		TankStorageWrapper storage = storage();
+		storage.getUpgradeHandler().setStackInSlot(0, new ItemStack(ModItems.ADVANCED_VOID_UPGRADE.get()));
+		VoidUpgradeWrapper upgrade = storage.getUpgradeHandler().getTypeWrappers(VoidUpgradeItem.TYPE).getFirst();
+		upgrade.getFilterLogic().setAllowList(true);
+		upgrade.getFluidFilterLogic().setFluid(0, new FluidStack(Fluids.WATER, 1));
+		upgrade.setVoidType(VoidType.ALWAYS);
+		ItemStacksResourceHandler inventory = storage.getContainerInventory();
+		set(inventory, TankContainerHandler.INPUT_SLOT, new ItemStack(Items.WATER_BUCKET));
+		storage.tickContainers(0);
+		assertEquals(0, inventory.getAmountAsLong(TankContainerHandler.INPUT_SLOT));
+		assertTrue(inventory.getResource(TankContainerHandler.INPUT_RESULT_SLOT).toStack(1).is(Items.BUCKET));
+		assertTrue(storage.getTankFluidHandler().getFluidInTank(0).isEmpty());
+
+		set(inventory, TankContainerHandler.INPUT_RESULT_SLOT, ItemStack.EMPTY);
+		set(inventory, TankContainerHandler.INPUT_SLOT, new ItemStack(Items.WATER_BUCKET));
+		storage.tickContainers(nextTick);
+		assertEquals(nextTick == 20 ? 0 : 1, inventory.getAmountAsLong(TankContainerHandler.INPUT_SLOT));
+		assertEquals(nextTick == 20 ? 1 : 0, inventory.getAmountAsLong(TankContainerHandler.INPUT_RESULT_SLOT));
+		assertTrue(storage.getTankFluidHandler().getFluidInTank(0).isEmpty());
 	}
 
 	@ParameterizedTest
@@ -168,6 +238,8 @@ class TankContainerInteractionsTest {
 		TankStorageWrapper storage = storage();
 		set(storage.getContainerInventory(), 0, new ItemStack(Items.EXPERIENCE_BOTTLE, 3));
 		set(storage.getContainerInventory(), 3, new ItemStack(Items.GLASS_BOTTLE, 7));
+		fill(storage.getTankFluidHandler(), new FluidStack(Fluids.WATER, 1000));
+		storage.updateFluidLock(true);
 		TankStorageWrapper restored = storage();
 
 		TankItemContents.Contents partition = storage.partitionContents(FluidStack.EMPTY, List.of(), retainContainers);
@@ -176,6 +248,7 @@ class TankContainerInteractionsTest {
 		assertEquals(retainContainers ? 3 : 0, restored.getContainerInventory().getAmountAsLong(0));
 		assertEquals(retainContainers ? 7 : 0, restored.getContainerInventory().getAmountAsLong(3));
 		assertEquals(retainContainers, !partition.containers().equals(ItemContainerContents.EMPTY));
+		assertEquals(retainContainers, restored.getSettingsHandler().getTypeCategory(FluidMemorySettingsCategory.class).isInitialized());
 	}
 
 	@Test
@@ -219,7 +292,7 @@ class TankContainerInteractionsTest {
 	private static TankStorageWrapper storage() {
 		return new TankStorageWrapper(() -> {
 		}, () -> {
-		}, () -> TankTier.IRON, () -> 1, () -> RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY), () -> false) {
+		}, () -> TankTier.IRON, () -> 1, () -> false) {
 			@Override
 			protected void onUpgradeRefresh() {
 			}

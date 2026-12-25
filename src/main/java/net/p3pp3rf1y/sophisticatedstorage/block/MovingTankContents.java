@@ -62,6 +62,7 @@ public final class MovingTankContents {
 		result.set(ModDataComponents.TANK_HEIGHT, height);
 		if (firstSegment != 0) {
 			TankItemContents.clearContents(result);
+			result.remove(ModDataComponents.TANK_FLUID_MEMORY);
 			result.remove(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT);
 			result.remove(ModCoreDataComponents.LINKED_STORAGE_PRIMARY_ENDPOINT);
 			result.set(ModCoreDataComponents.STORAGE_UUID, UUID.randomUUID());
@@ -94,5 +95,6 @@ public final class MovingTankContents {
 			TankItemLinkedStorageEndpointAdapter.synchronizePrimaryCarrier(level, slice);
 		}
 		TankItemContents.clearContents(slice);
+		slice.remove(ModDataComponents.TANK_FLUID_MEMORY);
 	}
 }
