@@ -189,6 +189,10 @@ public class LimitedBarrelBlockEntity extends BarrelBlockEntity implements ICoun
 		if (resourceInSlot.isEmpty()) {
 			ItemStack result = invHandler.insertItemOnlyToSlot(slot, stackInHand);
 			if (result.getCount() != stackInHand.getCount()) {
+				if (invHandler.getResource(slot).isEmpty()) {
+					// nothing was stored in the slot, so don't take the item from player either
+					return false;
+				}
 				if (isLocked()) {
 					memorySettings.selectSlot(slot);
 					if (player instanceof ServerPlayer serverPlayer) {
