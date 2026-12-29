@@ -12,7 +12,6 @@ import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.LinkedStorageEndpointData;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.RequestLinkedStorageContentsPayload;
-import net.p3pp3rf1y.sophisticatedcore.network.ItemStackReference;
 import net.p3pp3rf1y.sophisticatedstorage.block.ItemContentsStorage;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockEntity;
 import net.p3pp3rf1y.sophisticatedstorage.item.LinkedStorageTooltip;
@@ -33,7 +32,6 @@ public class ClientStorageContentsTooltip extends ClientStorageContentsTooltipBa
 	@Nullable
 	private IStorageWrapper pendingPreview;
 	private final ItemStack storageItem;
-	private final ItemStack contextStack;
 	@Nullable
 	private final ClientLinkedStorageTooltip linkedStorageTooltip;
 
@@ -82,7 +80,6 @@ public class ClientStorageContentsTooltip extends ClientStorageContentsTooltipBa
 
 	public ClientStorageContentsTooltip(StorageContentsTooltip tooltip) {
 		storageItem = tooltip.getStorageItem();
-		contextStack = tooltip.contextStack();
 		LinkedStorageTooltip linkedStorageTooltip = tooltip.linkedStorageTooltip();
 		this.linkedStorageTooltip = linkedStorageTooltip == null ? null : new ClientLinkedStorageTooltip(linkedStorageTooltip);
 	}
@@ -120,10 +117,9 @@ public class ClientStorageContentsTooltip extends ClientStorageContentsTooltipBa
 		if (Minecraft.getInstance().player == null) {
 			return;
 		}
-		ItemStackReference.find(Minecraft.getInstance().player, contextStack)
-				.ifPresent(reference -> StorageBlockEntity.getLinkedStorageEndpointData(storageItem).ifPresentOrElse(
-						endpoint -> ClientPacketDistributor.sendToServer(new RequestLinkedStorageContentsPayload(endpoint.groupId(),
-								ClientLinkedStorageContents.getRevision(endpoint.groupId()).orElse(-1L), reference)),
-						() -> ClientPacketDistributor.sendToServer(new RequestStorageContentsPayload(uuid, reference))));
+		StorageBlockEntity.getLinkedStorageEndpointData(storageItem).ifPresentOrElse(
+				endpoint -> ClientPacketDistributor.sendToServer(
+						new RequestLinkedStorageContentsPayload(endpoint.groupId(), ClientLinkedStorageContents.getRevision(endpoint.groupId()).orElse(-1L))),
+				() -> ClientPacketDistributor.sendToServer(new RequestStorageContentsPayload(uuid)));
 	}
 }

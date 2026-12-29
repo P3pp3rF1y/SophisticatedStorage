@@ -10,7 +10,6 @@ import net.p3pp3rf1y.sophisticatedcore.client.render.StorageItemPreviewCache;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.RequestLinkedStorageContentsPayload;
-import net.p3pp3rf1y.sophisticatedcore.network.ItemStackReference;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
 import net.p3pp3rf1y.sophisticatedstorage.block.ItemContentsStorage;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockEntity;
@@ -66,9 +65,8 @@ public class StorageItemClient {
 		if (!includeContents || !mc.hasShiftDown() && (mc.player == null || mc.player.containerMenu.getCarried().isEmpty())) {
 			linkedStorageTooltip.filter(
 					tooltip -> mc.player != null && ClientLinkedStorageContents.shouldRequestSnapshot(tooltip.groupId(), mc.player.level().getGameTime()))
-					.ifPresent(tooltip -> ItemStackReference.find(mc.player, contextStack)
-							.ifPresent(reference -> ClientPacketDistributor.sendToServer(new RequestLinkedStorageContentsPayload(tooltip.groupId(),
-									ClientLinkedStorageContents.getRevision(tooltip.groupId()).orElse(-1L), reference))));
+					.ifPresent(tooltip -> ClientPacketDistributor.sendToServer(new RequestLinkedStorageContentsPayload(tooltip.groupId(),
+							ClientLinkedStorageContents.getRevision(tooltip.groupId()).orElse(-1L))));
 			return linkedStorageTooltip.<TooltipComponent>map(tooltip -> tooltip).orElse(null);
 		}
 		if (mc.hasShiftDown() || (mc.player != null && !mc.player.containerMenu.getCarried().isEmpty())) {
