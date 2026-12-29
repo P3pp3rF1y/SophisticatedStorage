@@ -5,7 +5,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.p3pp3rf1y.sophisticatedcore.linkedstorage.ClientLinkedStorageContents;
-import net.p3pp3rf1y.sophisticatedcore.network.ItemStackReference;
 import net.p3pp3rf1y.sophisticatedcore.network.PacketHandler;
 import net.p3pp3rf1y.sophisticatedcore.network.RequestLinkedStorageContentsMessage;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockEntity;
@@ -41,9 +40,8 @@ public class StorageItemClient {
 		if (!includeContents || !Screen.hasShiftDown() && (mc.player == null || mc.player.containerMenu.getCarried().isEmpty())) {
 			linkedStorageTooltip.filter(
 					tooltip -> mc.player != null && ClientLinkedStorageContents.shouldRequestSnapshot(tooltip.groupId(), mc.player.level().getGameTime()))
-					.ifPresent(tooltip -> ItemStackReference.find(mc.player, contextStack)
-							.ifPresent(reference -> PacketHandler.INSTANCE.sendToServer(new RequestLinkedStorageContentsMessage(tooltip.groupId(),
-									ClientLinkedStorageContents.getRevision(tooltip.groupId()).orElse(-1L), reference))));
+					.ifPresent(tooltip -> PacketHandler.INSTANCE.sendToServer(new RequestLinkedStorageContentsMessage(tooltip.groupId(),
+							ClientLinkedStorageContents.getRevision(tooltip.groupId()).orElse(-1L))));
 			return linkedStorageTooltip.<TooltipComponent>map(tooltip -> tooltip).orElse(null);
 		}
 		if (Screen.hasShiftDown() || (mc.player != null && !mc.player.containerMenu.getCarried().isEmpty())) {
