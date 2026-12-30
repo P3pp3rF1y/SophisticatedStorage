@@ -476,7 +476,16 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 			super.addDropData(stack, mainChest == null ? chestBlockEntity : mainChest);
 			ChestBlockItem.setDoubleChest(stack, true);
 		} else if (be instanceof ChestBlockEntity chestBlockEntity && chestBlockEntity.isPacked() && be.getBlockState().getValue(TYPE) != ChestType.SINGLE) {
-			super.addDropData(stack, be);
+			ChestBlockEntity mainChest = !chestBlockEntity.hasStartedPlayerBreak() && !chestBlockEntity.isLinkedStorage()
+					? chestBlockEntity.getMainChestBlockEntity()
+					: null;
+			if (mainChest != null && mainChest != chestBlockEntity && !mainChest.isRemoved() && mainChest.isPacked()
+					&& mainChest.getBlockState().getValue(TYPE) == ChestType.RIGHT && !mainChest.isLinkedStorage()) {
+				addNameWoodAndTintData(stack, chestBlockEntity);
+				addPackedDropContents(stack, chestBlockEntity, mainChest);
+			} else {
+				super.addDropData(stack, be);
+			}
 			ChestBlockItem.setDoubleChest(stack, true);
 		} else {
 			super.addDropData(stack, be);
