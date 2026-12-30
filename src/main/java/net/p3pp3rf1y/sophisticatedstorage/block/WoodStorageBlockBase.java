@@ -86,22 +86,30 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 			}
 			boolean packed = wbe.isPacked() || shouldNonEmptyDropPacked(wbe);
 			if (packed) {
-				StorageWrapper storageWrapper = be.getStorageWrapper();
-				UUID storageUuid = storageWrapper.getContentsUuid().orElse(UUID.randomUUID());
-				CompoundTag additionalBeData = getStorageAdditionalData(be);
-				ContainerContents contents = storageWrapper.getContents().copy();
-				ItemContentsStorage itemContentsStorage = ItemContentsStorage.get();
-				itemContentsStorage.setContents(storageUuid, contents);
-				if (!additionalBeData.isEmpty()) {
-					itemContentsStorage.setAdditionalBeData(storageUuid, additionalBeData);
-					stack.set(ModCoreDataComponents.STORAGE_UUID, storageUuid);
-				}
-				WoodStorageBlockItem.setPacked(stack, true);
-				StorageBlockItem.setShowsTier(stack, be.shouldShowTier());
-				StorageBlockItem.setNumberOfInventorySlots(stack, storageWrapper.getInventoryHandler().size());
-				StorageBlockItem.setNumberOfUpgradeSlots(stack, storageWrapper.getUpgradeHandler().size());
+				addPackedDropContents(stack, wbe, wbe);
 			}
 		}
+	}
+
+	protected void addPackedDropContents(ItemStack stack, WoodStorageBlockEntity brokenHalf, WoodStorageBlockEntity contentsSource) {
+		StorageWrapper storageWrapper = contentsSource.getStorageWrapper();
+		UUID storageUuid = storageWrapper.getContentsUuid().orElse(UUID.randomUUID());
+		CompoundTag additionalBeData = getStorageAdditionalData(brokenHalf);
+		if (brokenHalf != contentsSource) {
+			CompoundTag wrapperData = ValueIOHelper.collectOutputToTag(brokenHalf.getLevel().registryAccess(), storageWrapper::saveData).copy();
+			additionalBeData.put(StorageBlockEntity.STORAGE_WRAPPER, wrapperData);
+		}
+		ContainerContents contents = storageWrapper.getContents().copy();
+		ItemContentsStorage itemContentsStorage = ItemContentsStorage.get();
+		itemContentsStorage.setContents(storageUuid, contents);
+		if (!additionalBeData.isEmpty()) {
+			itemContentsStorage.setAdditionalBeData(storageUuid, additionalBeData);
+			stack.set(ModCoreDataComponents.STORAGE_UUID, storageUuid);
+		}
+		WoodStorageBlockItem.setPacked(stack, true);
+		StorageBlockItem.setShowsTier(stack, brokenHalf.shouldShowTier());
+		StorageBlockItem.setNumberOfInventorySlots(stack, storageWrapper.getInventoryHandler().size());
+		StorageBlockItem.setNumberOfUpgradeSlots(stack, storageWrapper.getUpgradeHandler().size());
 	}
 
 	protected CompoundTag getStorageAdditionalData(StorageBlockEntity be) {

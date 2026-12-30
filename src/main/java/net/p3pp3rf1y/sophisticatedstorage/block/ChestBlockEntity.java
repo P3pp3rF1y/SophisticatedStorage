@@ -456,6 +456,10 @@ public class ChestBlockEntity extends WoodStorageBlockEntity {
 		wasLinkedStorageWhenDestroyed = linkedStorage;
 	}
 
+	boolean hasStartedPlayerBreak() {
+		return isDestroyedByPlayer;
+	}
+
 	public void prepareLinkedPrimaryDoubleChestDrop(@Nullable LinkedStorageEndpointData endpoint) {
 		linkedPrimaryDoubleChestDropEndpoint = endpoint;
 	}
