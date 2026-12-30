@@ -87,19 +87,26 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
 			}
 			boolean packed = wbe.isPacked() || shouldNonEmptyDropPacked(wbe);
 			if (packed) {
-				StorageWrapper storageWrapper = be.getStorageWrapper();
-				UUID storageUuid = storageWrapper.getContentsUuid().orElse(UUID.randomUUID());
-				CompoundTag storageContents = wbe.getStorageContentsTag();
-				if (!storageContents.isEmpty()) {
-					ItemContentsStorage.get().setStorageContents(storageUuid, storageContents);
-					NBTHelper.setUniqueId(stack, "uuid", storageUuid);
-				}
-				WoodStorageBlockItem.setPacked(stack, true);
-				StorageBlockItem.setShowsTier(stack, be.shouldShowTier());
-				StorageBlockItem.setNumberOfInventorySlots(stack, storageWrapper.getInventoryHandler().getSlots());
-				StorageBlockItem.setNumberOfUpgradeSlots(stack, storageWrapper.getUpgradeHandler().getSlots());
+				addPackedDropContents(stack, wbe, wbe);
 			}
 		}
+	}
+
+	protected void addPackedDropContents(ItemStack stack, WoodStorageBlockEntity brokenHalf, WoodStorageBlockEntity contentsSource) {
+		StorageWrapper storageWrapper = contentsSource.getStorageWrapper();
+		UUID storageUuid = storageWrapper.getContentsUuid().orElse(UUID.randomUUID());
+		CompoundTag storageContents = brokenHalf.getStorageContentsTag();
+		if (brokenHalf != contentsSource) {
+			storageContents.put(StorageBlockEntity.STORAGE_WRAPPER_TAG, storageWrapper.save(new CompoundTag()).copy());
+		}
+		if (!storageContents.isEmpty()) {
+			ItemContentsStorage.get().setStorageContents(storageUuid, storageContents);
+			NBTHelper.setUniqueId(stack, "uuid", storageUuid);
+		}
+		WoodStorageBlockItem.setPacked(stack, true);
+		StorageBlockItem.setShowsTier(stack, brokenHalf.shouldShowTier());
+		StorageBlockItem.setNumberOfInventorySlots(stack, storageWrapper.getInventoryHandler().getSlots());
+		StorageBlockItem.setNumberOfUpgradeSlots(stack, storageWrapper.getUpgradeHandler().getSlots());
 	}
 
 	static boolean shouldNonEmptyDropPacked(WoodStorageBlockEntity wbe) {
