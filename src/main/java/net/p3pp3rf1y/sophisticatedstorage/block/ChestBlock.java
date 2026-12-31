@@ -40,6 +40,7 @@ import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.SophisticatedMenuProvider;
 import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
+import net.p3pp3rf1y.sophisticatedcore.inventory.ContainerContents;
 import net.p3pp3rf1y.sophisticatedcore.util.*;
 import net.p3pp3rf1y.sophisticatedstorage.Config;
 import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
@@ -417,8 +418,8 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 								be.getStorageWrapper().deserialize(ValueIOHelper.inputFromCompoundTag(registries, nbt));
 
 								// remove main chest contents
-								CompoundTag contentsTag = new CompoundTag();
-								contentsTag.put(StorageWrapper.CONTENTS, new CompoundTag());
+								CompoundTag contentsTag = ValueIOHelper.collectOutputToTag(registries,
+										output -> output.store(StorageWrapper.CONTENTS, ContainerContents.CODEC, new ContainerContents()));
 								mainBe.getStorageWrapper().deserialize(ValueIOHelper.inputFromCompoundTag(registries, contentsTag));
 							}));
 				}
@@ -466,7 +467,16 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
 			super.addDropData(stack, mainChest == null ? chestBlockEntity : mainChest);
 			ChestBlockItem.setDoubleChest(stack, true);
 		} else if (be instanceof ChestBlockEntity chestBlockEntity && chestBlockEntity.isPacked() && be.getBlockState().getValue(TYPE) != ChestType.SINGLE) {
-			super.addDropData(stack, be);
+			ChestBlockEntity mainChest = !chestBlockEntity.hasStartedPlayerBreak() && !chestBlockEntity.isLinkedStorage()
+					? chestBlockEntity.getMainChestBlockEntity()
+					: null;
+			if (mainChest != null && mainChest != chestBlockEntity && !mainChest.isRemoved() && mainChest.isPacked()
+					&& mainChest.getBlockState().getValue(TYPE) == ChestType.RIGHT && !mainChest.isLinkedStorage()) {
+				addNameWoodAndTintData(stack, chestBlockEntity);
+				addPackedDropContents(stack, chestBlockEntity, mainChest);
+			} else {
+				super.addDropData(stack, be);
+			}
 			ChestBlockItem.setDoubleChest(stack, true);
 		} else {
 			super.addDropData(stack, be);
