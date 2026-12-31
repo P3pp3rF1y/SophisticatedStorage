@@ -5,7 +5,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -119,7 +118,9 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
 	}
 	public CompoundTag createTankCarrier() {
 		CompoundTag carrier = TankLinkedStorageHostWrapper.carrier(getTier(), height, getDisplayName(), isLocked());
-		carrier.put("renderInfo", RenderData.CODEC.encodeStart(NbtOps.INSTANCE, getStorageWrapper().getRenderDataHandler().getData()).getOrThrow());
+		carrier.put("renderInfo",
+				RenderData.CODEC.encodeStart(StorageLinkedStorageVirtualCarrier.serializationOps(level == null ? null : level.registryAccess()),
+						getStorageWrapper().getRenderDataHandler().getData()).getOrThrow());
 		return carrier;
 	}
 	private void updateLinkedCarrier() {

@@ -1,11 +1,16 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
+import net.p3pp3rf1y.sophisticatedcore.util.RegistryHelper;
+import org.jspecify.annotations.Nullable;
 
 record StorageLinkedStorageVirtualCarrier(String storageType, String compatibilityKey, String displayName, int inventorySlots, int upgradeSlots,
 		int baseStackSizeMultiplier, RenderData renderData) {
@@ -27,6 +32,13 @@ record StorageLinkedStorageVirtualCarrier(String storageType, String compatibili
 					RenderData.CODEC.optionalFieldOf(RENDER_INFO_TAG, RenderData.EMPTY).forGetter(StorageLinkedStorageVirtualCarrier::renderData))
 			.apply(instance, StorageLinkedStorageVirtualCarrier::new));
 
+	static DynamicOps<Tag> serializationOps(HolderLookup.@Nullable Provider registries) {
+		if (registries != null) {
+			return registries.createSerializationContext(NbtOps.INSTANCE);
+		}
+		return RegistryHelper.getRegistryAccess().<DynamicOps<Tag>>map(access -> access.createSerializationContext(NbtOps.INSTANCE)).orElse(NbtOps.INSTANCE);
+	}
+
 	static StorageLinkedStorageVirtualCarrier from(StorageBlockEntity storageBlockEntity) {
 		StorageWrapper storageWrapper = storageBlockEntity.getStorageWrapper();
 		return new StorageLinkedStorageVirtualCarrier(storageWrapper.getStorageType(), StorageLinkedStorageHostWrapper.getCompatibilityKey(storageBlockEntity),
@@ -35,11 +47,19 @@ record StorageLinkedStorageVirtualCarrier(String storageType, String compatibili
 	}
 
 	static StorageLinkedStorageVirtualCarrier fromTag(CompoundTag tag) {
-		return CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+		return fromTag(tag, null);
+	}
+
+	static StorageLinkedStorageVirtualCarrier fromTag(CompoundTag tag, HolderLookup.@Nullable Provider registries) {
+		return CODEC.parse(serializationOps(registries), tag).getOrThrow();
 	}
 
 	CompoundTag toTag() {
-		return (CompoundTag) CODEC.encodeStart(NbtOps.INSTANCE, this).getOrThrow();
+		return toTag(null);
+	}
+
+	CompoundTag toTag(HolderLookup.@Nullable Provider registries) {
+		return (CompoundTag) CODEC.encodeStart(serializationOps(registries), this).getOrThrow();
 	}
 
 	StorageLinkedStorageVirtualCarrier withDisplayName(Component name) {

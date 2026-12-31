@@ -370,8 +370,9 @@ public class StorageHolderTierUpgradeHandler {
 			host.get().getSettingsHandler().getTypeCategory(ItemDisplaySettingsCategory.class).itemsChanged();
 			upgradedStack.set(ModCoreDataComponents.RENDER_DATA, host.get().getRenderDataHandler().getData().copy());
 			host.get().persistCanonicalContents();
-			if (!manager.updatePrimaryHostDescriptor(endpoint.groupId(), endpoint.endpointId(), new LinkedStorageHostDescriptor(
-					StorageLinkedStorageHostWrapper.FACTORY_ID, StorageLinkedStorageHostWrapper.createVirtualCarrier(upgradedStack, host.get())))) {
+			if (!manager.updatePrimaryHostDescriptor(endpoint.groupId(), endpoint.endpointId(),
+					new LinkedStorageHostDescriptor(StorageLinkedStorageHostWrapper.FACTORY_ID,
+							StorageLinkedStorageHostWrapper.createVirtualCarrier(upgradedStack, host.get(), level.registryAccess())))) {
 				return false;
 			}
 			storageHolder.setStorageItem(upgradedStack);

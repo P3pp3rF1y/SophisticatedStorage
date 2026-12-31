@@ -846,7 +846,7 @@ public abstract class StorageBlockEntity extends BlockEntity
 		if (factoryId.equals(StorageLinkedStorageHostWrapper.FACTORY_ID)) {
 			virtualCarrier = StorageLinkedStorageHostWrapper.applyClientSnapshotProfile(virtualCarrier,
 					ClientLinkedStorageContents.getGroupName(groupId).orElseThrow(), ClientLinkedStorageContents.getInventorySlots(groupId).orElseThrow(),
-					ClientLinkedStorageContents.getUpgradeSlots(groupId).orElseThrow());
+					ClientLinkedStorageContents.getUpgradeSlots(groupId).orElseThrow(), level == null ? null : level.registryAccess());
 		}
 		clearClientLinkedStorageHost();
 		linkedStorageEndpoint = endpoint;
@@ -871,7 +871,8 @@ public abstract class StorageBlockEntity extends BlockEntity
 				virtualCarrier = StorageLinkedStorageHostWrapper.applyClientSnapshotProfile(virtualCarrier,
 						ClientLinkedStorageContents.getGroupName(groupId).orElse(linkedStorageHost.getDisplayName()),
 						ClientLinkedStorageContents.getInventorySlots(groupId).orElse(linkedStorageHost.getInventoryHandler().size()),
-						ClientLinkedStorageContents.getUpgradeSlots(groupId).orElse(linkedStorageHost.getUpgradeHandler().size()));
+						ClientLinkedStorageContents.getUpgradeSlots(groupId).orElse(linkedStorageHost.getUpgradeHandler().size()),
+						level == null ? null : level.registryAccess());
 			}
 			virtualHost.onVirtualCarrierChanged(virtualCarrier);
 		}, virtualHost::onLinkedStorageContentsChanged);

@@ -22,7 +22,7 @@ public class StorageLinkedStorageEndpointAdapter implements ILinkedStorageEndpoi
 			return Compatibility.INCOMPATIBLE;
 		}
 		if (!StorageLinkedStorageHostWrapper.getCompatibilityKey(storageBlockEntity)
-				.equals(StorageLinkedStorageHostWrapper.getCompatibilityKey(hostDescriptor.virtualCarrier()))) {
+				.equals(StorageLinkedStorageHostWrapper.getCompatibilityKey(hostDescriptor.virtualCarrier(), level.registryAccess()))) {
 			return Compatibility.INCOMPATIBLE;
 		}
 		StorageWrapper storageWrapper = storageBlockEntity.getStorageWrapper();
@@ -73,7 +73,8 @@ public class StorageLinkedStorageEndpointAdapter implements ILinkedStorageEndpoi
 		manager.getHostDescriptor(endpoint.groupId()).filter(hostDescriptor -> hostDescriptor.factoryId().equals(StorageLinkedStorageHostWrapper.FACTORY_ID))
 				.filter(hostDescriptor -> !hostDescriptor.virtualCarrier().getStringOr("displayName", "").equals(stack.getHoverName().getString()))
 				.ifPresent(hostDescriptor -> manager.updatePrimaryHostDescriptor(endpoint.groupId(), endpoint.endpointId(), new LinkedStorageHostDescriptor(
-						hostDescriptor.factoryId(), StorageLinkedStorageHostWrapper.withDisplayName(hostDescriptor.virtualCarrier(), stack.getHoverName()))));
+						hostDescriptor.factoryId(),
+						StorageLinkedStorageHostWrapper.withDisplayName(hostDescriptor.virtualCarrier(), stack.getHoverName(), level.registryAccess()))));
 	}
 
 	private static StorageBlockEntity requireCandidate(ILinkedStorageBlockEndpoint endpoint) {

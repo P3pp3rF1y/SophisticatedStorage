@@ -1,7 +1,6 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageFluidHandler;
@@ -37,7 +36,8 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 		replaceContents(contents.contents());
 		setUpgradeCachesInvalidatedHandler(contents::onHandlersInvalidated);
 		getRenderDataHandler()
-				.reloadFrom(RenderData.CODEC.parse(NbtOps.INSTANCE, carrier.getCompoundOrEmpty(RENDER_INFO_TAG)).result().orElse(RenderData.EMPTY));
+				.reloadFrom(RenderData.CODEC.parse(StorageLinkedStorageVirtualCarrier.serializationOps(null), carrier.getCompoundOrEmpty(RENDER_INFO_TAG))
+						.result().orElse(RenderData.EMPTY));
 	}
 
 	void installPrimaryLock(boolean locked) {
@@ -76,7 +76,7 @@ public final class TankLinkedStorageHostWrapper extends TankStorageWrapper imple
 	@Override
 	protected void onRenderDataSerialized(RenderData renderData) {
 		if (carrier != null) {
-			carrier.put(RENDER_INFO_TAG, RenderData.CODEC.encodeStart(NbtOps.INSTANCE, renderData).getOrThrow());
+			carrier.put(RENDER_INFO_TAG, RenderData.CODEC.encodeStart(StorageLinkedStorageVirtualCarrier.serializationOps(null), renderData).getOrThrow());
 		}
 	}
 	@Override

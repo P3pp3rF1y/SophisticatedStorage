@@ -37,7 +37,7 @@ public final class StorageItemLinkedStorageEndpointAdapter implements ILinkedSto
 	@Override
 	public Compatibility getCompatibility(ServerLevel level, ItemStack stack, LinkedStorageHostDescriptor descriptor) {
 		if (!StorageLinkedStorageHostWrapper.getCompatibilityKey(stack)
-				.equals(StorageLinkedStorageHostWrapper.getCompatibilityKey(descriptor.virtualCarrier()))) {
+				.equals(StorageLinkedStorageHostWrapper.getCompatibilityKey(descriptor.virtualCarrier(), level.registryAccess()))) {
 			return Compatibility.INCOMPATIBLE;
 		}
 		ContainerContents contents = readContents(level, stack);
@@ -83,7 +83,7 @@ public final class StorageItemLinkedStorageEndpointAdapter implements ILinkedSto
 	@Override
 	public LinkedStorageHostDescriptor createHostDescriptor(ServerLevel level, ItemStack stack) {
 		return new LinkedStorageHostDescriptor(factoryId(),
-				StorageLinkedStorageHostWrapper.createVirtualCarrier(stack, createCarrier(level, stack).getStorageWrapper()));
+				StorageLinkedStorageHostWrapper.createVirtualCarrier(stack, createCarrier(level, stack).getStorageWrapper(), level.registryAccess()));
 	}
 
 	@Override

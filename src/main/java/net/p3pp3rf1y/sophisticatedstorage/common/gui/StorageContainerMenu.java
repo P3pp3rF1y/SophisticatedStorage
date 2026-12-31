@@ -36,6 +36,7 @@ import net.p3pp3rf1y.sophisticatedcore.settings.memory.MemorySettingsCategory;
 import net.p3pp3rf1y.sophisticatedcore.util.NoopStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.util.WorldHelper;
 import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockEntity;
+import net.p3pp3rf1y.sophisticatedstorage.block.StorageLinkedStorageHostWrapper;
 import net.p3pp3rf1y.sophisticatedstorage.block.WoodStorageBlockEntity;
 import net.p3pp3rf1y.sophisticatedstorage.client.gui.StorageTranslationHelper;
 import net.p3pp3rf1y.sophisticatedstorage.init.ModBlocks;
@@ -151,7 +152,9 @@ public class StorageContainerMenu extends StorageContainerMenuBase<IStorageWrapp
 		IStorageWrapper hostWrapper = (IStorageWrapper) host;
 		ILinkedStorageContents contents = manager.resolveContents(endpoint.groupId())
 				.orElseThrow(() -> new IllegalStateException("Failed to resolve linked storage contents for group " + endpoint.groupId()));
-		CompoundTag virtualCarrier = host.getVirtualCarrierSnapshot()
+		CompoundTag virtualCarrier = (host instanceof StorageLinkedStorageHostWrapper storageHost
+				? Optional.of(storageHost.getVirtualCarrierSnapshot(player.registryAccess()))
+				: host.getVirtualCarrierSnapshot())
 				.orElseThrow(() -> new IllegalStateException("Linked storage group " + endpoint.groupId() + " does not have a virtual carrier"));
 		LinkedStorageEndpointRole endpointRole = manager.isPrimaryEndpoint(endpoint.groupId(), endpoint.endpointId())
 				? LinkedStorageEndpointRole.PRIMARY

@@ -1,11 +1,13 @@
 package net.p3pp3rf1y.sophisticatedstorage.block;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.SortBy;
@@ -52,7 +54,13 @@ public class StorageLinkedStorageHostWrapper extends StorageWrapper
 	}
 
 	public static CompoundTag applyClientSnapshotProfile(CompoundTag virtualCarrier, Component groupName, int inventorySlots, int upgradeSlots) {
-		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier).withSnapshotProfile(groupName, inventorySlots, upgradeSlots).toTag();
+		return applyClientSnapshotProfile(virtualCarrier, groupName, inventorySlots, upgradeSlots, null);
+	}
+
+	public static CompoundTag applyClientSnapshotProfile(CompoundTag virtualCarrier, Component groupName, int inventorySlots, int upgradeSlots,
+			HolderLookup.@Nullable Provider registries) {
+		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier, registries).withSnapshotProfile(groupName, inventorySlots, upgradeSlots)
+				.toTag(registries);
 	}
 
 	private StorageLinkedStorageHostWrapper(ILinkedStorageContents contents, StorageLinkedStorageVirtualCarrier virtualCarrier,
@@ -172,6 +180,10 @@ public class StorageLinkedStorageHostWrapper extends StorageWrapper
 		return Optional.of(virtualCarrier.toTag());
 	}
 
+	public CompoundTag getVirtualCarrierSnapshot(HolderLookup.@Nullable Provider registries) {
+		return virtualCarrier.toTag(registries);
+	}
+
 	@Override
 	public Optional<Component> getLinkedStorageDisplayName() {
 		return Optional.of(getDisplayName());
@@ -188,13 +200,19 @@ public class StorageLinkedStorageHostWrapper extends StorageWrapper
 	}
 
 	public static CompoundTag createVirtualCarrier(StorageBlockEntity storageBlockEntity) {
-		return StorageLinkedStorageVirtualCarrier.from(storageBlockEntity).toTag();
+		Level level = storageBlockEntity.getLevel();
+		return StorageLinkedStorageVirtualCarrier.from(storageBlockEntity).toTag(level == null ? null : level.registryAccess());
 	}
 
 	public static CompoundTag createVirtualCarrier(ItemStack stack, net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper storageWrapper) {
+		return createVirtualCarrier(stack, storageWrapper, null);
+	}
+
+	public static CompoundTag createVirtualCarrier(ItemStack stack, net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper storageWrapper,
+			HolderLookup.@Nullable Provider registries) {
 		return new StorageLinkedStorageVirtualCarrier(storageWrapper.getStorageType(), getCompatibilityKey(stack), stack.getHoverName().getString(),
 				storageWrapper.getInventoryHandler().size(), storageWrapper.getUpgradeHandler().size(), storageWrapper.getBaseStackSizeMultiplier(),
-				storageWrapper.getRenderDataHandler().getData()).toTag();
+				storageWrapper.getRenderDataHandler().getData()).toTag(registries);
 	}
 
 	public void persistCanonicalContents() {
@@ -216,11 +234,19 @@ public class StorageLinkedStorageHostWrapper extends StorageWrapper
 	}
 
 	public static String getCompatibilityKey(CompoundTag virtualCarrier) {
-		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier).compatibilityKey();
+		return getCompatibilityKey(virtualCarrier, null);
+	}
+
+	public static String getCompatibilityKey(CompoundTag virtualCarrier, HolderLookup.@Nullable Provider registries) {
+		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier, registries).compatibilityKey();
 	}
 
 	public static CompoundTag withDisplayName(CompoundTag virtualCarrier, Component displayName) {
-		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier).withDisplayName(displayName).toTag();
+		return withDisplayName(virtualCarrier, displayName, null);
+	}
+
+	public static CompoundTag withDisplayName(CompoundTag virtualCarrier, Component displayName, HolderLookup.@Nullable Provider registries) {
+		return StorageLinkedStorageVirtualCarrier.fromTag(virtualCarrier, registries).withDisplayName(displayName).toTag(registries);
 	}
 
 	private void refreshRenderData() {
