@@ -4,9 +4,9 @@ import com.google.common.collect.ImmutableMap;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
-import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -22,7 +22,8 @@ public enum BarrelMaterial implements StringRepresentable {
 											MaterialModelPart.BOTH, SIDE, SIDE_TRIM), BOTTOM_ALL("bottom_all", MaterialModelPart.BOTH, BOTTOM, BOTTOM_TRIM);
 
 	public static final Codec<BarrelMaterial> CODEC = StringRepresentable.fromEnum(BarrelMaterial::values);
-	public static final StreamCodec<FriendlyByteBuf, BarrelMaterial> STREAM_CODEC = NeoForgeStreamCodecs.enumCodec(BarrelMaterial.class);
+	public static final StreamCodec<FriendlyByteBuf, BarrelMaterial> STREAM_CODEC = ByteBufCodecs.enumCodec(BarrelMaterial.class, BarrelMaterial::ordinal)
+			.cast();
 
 	private final String name;
 

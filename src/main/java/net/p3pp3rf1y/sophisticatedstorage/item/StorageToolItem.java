@@ -4,6 +4,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.InteractionHand;
@@ -16,7 +17,6 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.TranslationHelper;
 import net.p3pp3rf1y.sophisticatedcore.controller.ILinkable;
 import net.p3pp3rf1y.sophisticatedcore.util.ItemBase;
@@ -202,7 +202,7 @@ public class StorageToolItem extends ItemBase {
 		LINK, LOCK, COUNT_DISPLAY, LOCK_DISPLAY, TIER_DISPLAY, UPGRADES_DISPLAY, FILL_LEVEL_DISPLAY;
 
 		public static final StringRepresentable.EnumCodec<Mode> CODEC = StringRepresentable.fromEnum(Mode::values);
-		public static final StreamCodec<FriendlyByteBuf, Mode> STREAM_CODEC = NeoForgeStreamCodecs.enumCodec(Mode.class);
+		public static final StreamCodec<FriendlyByteBuf, Mode> STREAM_CODEC = ByteBufCodecs.enumCodec(Mode.class, Mode::ordinal).cast();
 
 		public Mode next() {
 			return values()[(ordinal() + 1) % values().length];
